@@ -20,7 +20,7 @@ enum ClienteAnima {
         struct Usuario: Decodable { let id: String }
     }
 
-    private static func pedir(_ ruta: String, metodo: String = "GET", cuerpo: Data? = nil,
+    static func pedir(_ ruta: String, metodo: String = "GET", cuerpo: Data? = nil,
                               token: String? = nil) async throws -> Data {
         var r = URLRequest(url: URL(string: ruta, relativeTo: Configuracion.supabaseURL)!)
         r.httpMethod = metodo
