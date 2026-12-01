@@ -23,7 +23,15 @@ targets:
       path: AnimaApp/Info.plist
       properties:
         CFBundleDisplayName: ANIMA
+        CFBundleDevelopmentRegion: es
         UILaunchScreen: {}
+        # Escena de CarPlay. Sin el entitlement de Apple (ver README) no aparece.
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+          UISceneConfigurations:
+            CPTemplateApplicationSceneSessionRoleApplication:
+              - UISceneConfigurationName: CarPlay
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).CarPlaySceneDelegate
         ANIMA_SUPABASE_HOST: $(ANIMA_SUPABASE_HOST)
         ANIMA_SUPABASE_ANON_KEY: $(ANIMA_SUPABASE_ANON_KEY)
         ANIMA_APP_GROUP: $(ANIMA_APP_GROUP)

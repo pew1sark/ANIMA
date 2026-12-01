@@ -55,3 +55,31 @@ confirma que **App Groups** y **Keychain Sharing** están en ambos targets.
   pública por diseño, pero el repo no lleva claves de ningún ambiente.
 - Verificado solo por lectura: este código se escribió sin Xcode a mano; el primer
   build en un Mac puede pedir ajustes menores.
+
+## CarPlay y Siri (proyectos de STUDIO)
+
+La app también muestra, en la pantalla del auto, el estado de los proyectos del
+Taller de ANIMA STUDIO (tabla `projects`; RLS devuelve solo los de tu Alma).
+Es solo lectura y no necesita migraciones.
+
+- **Pantalla CarPlay** (`AnimaApp/CarPlay/`): pestaña *Panel* (proyectos por etapa
+  y cuántos tienen la entrega vencida) y pestaña *Proyectos* (activos, vencidos
+  primero; al tocar uno se ve su ficha).
+- **Siri** (`AnimaApp/Siri.swift`): «Estado de mis proyectos en ANIMA» lo lee en
+  voz alta. Funciona en CarPlay y en el iPhone **sin** permiso de Apple.
+
+### Lo que depende de Apple
+
+CarPlay solo muestra apps con un *entitlement* aprobado por categoría, y no hay
+una de «dashboard». La más cercana es **Driving Task**: se pide en
+developer.apple.com/contact/carplay y la aprobación no está garantizada.
+
+- **Probar sin aprobación:** agrega `com.apple.developer.carplay-driving-task`
+  (`<true/>`) a `AnimaApp/AnimaApp.entitlements` y abre el simulador de CarPlay
+  (Simulator → I/O → External Displays → CarPlay). No se agrega por defecto
+  porque Xcode no firma para un iPhone real con un entitlement sin aprobar.
+- **En el auto:** cuando Apple lo apruebe, el mismo entitlement va en el perfil de
+  aprovisionamiento.
+
+Verificado solo por lectura: sin Mac ni Xcode a mano; el primer build puede pedir
+ajustes menores (frases de Siri en español, nombres de plantillas CarPlay).
