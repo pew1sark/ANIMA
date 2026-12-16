@@ -1,4 +1,9 @@
-# Mi tienda (STUDIO → Taller → Mi tienda)
+# Tienda web con la tienda propia (STUDIO → Taller → Tienda web)
+
+La página **Tienda web** del Taller ahora apunta a la tienda propia de PEW1
+(`https://www.sarkpew1.com/tienda/`) cuando el puente está conectado. Si no lo
+está, sigue mostrando la vista de Shopify de siempre, y con la tienda propia
+conectada esa vista antigua se abre con «Ver Shopify (antigua)».
 
 Panel de administración de la tienda propia de PEW1 (`sarkpew1.com/tienda`,
 cobro con Mercado Pago Checkout Pro). La tienda y sus datos viven en **otro**
@@ -52,5 +57,7 @@ El **precio** no se cambia desde aquí: la vitrina lo lee de `tienda/catalogo.js
    y los secretos `TIENDA_ADMIN_URL` (URL de `tienda-admin`), `TIENDA_ADMIN_LLAVE`
    (la misma llave) y `TIENDA_PROPIA_ALMA` (id del Alma dueña).
 3. Publicar STUDIO (merge a `main`).
+
+El resumen de la tienda en el Inicio (dashboard.js) sigue leyendo Shopify; se cambia aparte.
 
 Sin secretos, el panel dice que la tienda no está conectada y no muestra nada.

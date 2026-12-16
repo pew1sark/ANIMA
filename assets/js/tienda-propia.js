@@ -1,5 +1,5 @@
 /* ===========================================================
-   ANIMA STUDIO — Mi tienda (Taller)
+   ANIMA STUDIO — Tienda web (Taller), tienda propia
    -----------------------------------------------------------
    Panel de administración de la tienda propia de PEW1
    (sarkpew1.com/tienda, cobro con Mercado Pago).
@@ -23,11 +23,15 @@
    - El precio no se cambia aquí: la vitrina lo lee de
      tienda/catalogo.json (repo PEW1-2.0-WEB).
 
+   La página «Tienda web» del Taller muestra esta tienda cuando el
+   puente está conectado; si no, sigue mostrando la vista de Shopify
+   de tienda.js (y desde aquí se puede abrir esa vista antigua).
+
    Vive en `TP`, en memoria, como `TW` y `AD`.
    =========================================================== */
 
 const TP = { datos: null, conectada: undefined, cargando: false, error: "", almaId: null, hora: 0,
-             rango: "30", filtro: "atencion", buscar: "", open: null, busy: "", pestana: "pedidos", timer: null };
+             rango: "30", verShopify: false, filtro: "atencion", buscar: "", open: null, busy: "", pestana: "pedidos", timer: null };
 
 const TP_ESTADO = {
   creado:     ["Pagando", "ad-rev", "Abrió el pago de Mercado Pago; el stock queda apartado 35 minutos"],
@@ -51,6 +55,7 @@ const TP_PASOS = {
 const TP_FILTROS = [["atencion", "Pide atención"], ["pagados", "Ventas"], ["todos", "Todos"], ["sinpagar", "Sin pagar"]];
 const TP_RANGOS = [["7", "7 días"], ["30", "30 días"], ["90", "90 días"], ["365", "Un año"]];
 const TP_STOCK_BAJO = 2;
+const TP_URL = "https://www.sarkpew1.com/tienda/";
 
 /* ---------- formato ---------- */
 const tpPeso = n => "$" + Math.round(Number(n) || 0).toLocaleString("es-CL");
@@ -71,7 +76,7 @@ async function tpFn(body){
     body: JSON.stringify({ ...body, alma_id: me().almaId })
   });
   const j = await r.json().catch(() => ({}));
-  if(j.conectada === false){ TP.conectada = false; return j; }
+  if(j.conectada === false || r.status === 404){ TP.conectada = false; return { conectada: false }; }
   if(!r.ok || j.ok === false) throw new Error(j.msg || ("Error " + r.status));
   return j;
 }
@@ -84,16 +89,16 @@ async function tpCargar(silencioso){
     const j = await tpFn({ accion: "resumen", desde: new Date(Date.now() - 400 * 86400000).toISOString() });
     if(j.conectada !== false){ TP.datos = j; TP.conectada = true; TP.error = ""; TP.hora = Date.now(); }
   }catch(e){
-    console.error("ANIMA · mi tienda", e);
+    console.error("ANIMA · tienda propia", e);
     TP.error = e.message || String(e);
     if(TP.conectada === undefined) TP.conectada = true;   // conectada, pero falló esta vez
-    if(!silencioso) toast("Mi tienda: " + TP.error);
+    if(!silencioso) toast("Tienda: " + TP.error);
   }
   TP.cargando = false;
   tpRefrescar();
 }
 function tpRefrescar(){
-  if(state.view !== "mitienda") return;
+  if(state.view !== "tienda") return;
   const f = document.activeElement;
   if(f && f.closest && f.closest("#view") && /^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName)) return;
   const d = document.querySelector(".tw-drawer"), y = d ? d.scrollTop : 0;
@@ -104,7 +109,7 @@ function tpRefrescar(){
 function tpVigilar(){
   if(TP.timer) return;
   TP.timer = setInterval(() => {
-    if(state.view !== "mitienda" || document.hidden){ clearInterval(TP.timer); TP.timer = null; return; }
+    if(state.view !== "tienda" || document.hidden){ clearInterval(TP.timer); TP.timer = null; return; }
     tpCargar(true);
   }, 60000);
 }
@@ -153,8 +158,20 @@ function tpClientes(){
 }
 
 /* ---------- vista ---------- */
+/* La página «Tienda web»: la tienda propia si el puente está conectado;
+   si no, la vista de Shopify de siempre (tienda.js). */
+function vTiendaWeb(a){
+  if(!a.live || !Cloud.enabled || typeof vTienda !== "function") return vMiTienda(a);
+  if(TP.almaId && TP.almaId !== a.almaId) Object.assign(TP, { datos: null, conectada: undefined, open: null, error: "", verShopify: false });
+  if(TP.conectada === undefined){ setTimeout(() => tpCargar(), 0); return `<div class="grid"><div class="card s12 ld-cargando"><span class="ld-spin"></span>Cargando tu tienda…</div></div>`; }
+  if(TP.conectada === false) return vTienda(a);
+  if(TP.verShopify) return `<div class="grid"><div class="card s12"><button class="btn ghost sm" data-tpvolver>← Volver a la tienda (sarkpew1.com/tienda)</button></div></div>` + vTienda(a);
+  if(typeof TW !== "undefined" && TW.con === undefined && typeof twCargar === "function") setTimeout(twCargar, 0);
+  return vMiTienda(a);
+}
+
 function vMiTienda(a){
-  if(!a.live || !Cloud.enabled) return `<div class="grid"><div class="card s12"><p class="muted">Mi tienda necesita tu sesión en la nube de ANIMA.</p></div></div>`;
+  if(!a.live || !Cloud.enabled) return `<div class="grid"><div class="card s12"><p class="muted">La tienda web necesita tu sesión en la nube de ANIMA.</p></div></div>`;
   if(TP.almaId && TP.almaId !== a.almaId) Object.assign(TP, { datos: null, conectada: undefined, open: null, error: "" });
   if(TP.conectada === undefined){ setTimeout(() => tpCargar(), 0); return `<div class="grid"><div class="card s12 ld-cargando"><span class="ld-spin"></span>Cargando tu tienda…</div></div>`; }
   if(TP.conectada === false) return `<div class="grid ad tw"><div class="card s12"><div class="ld-empty"><b>Tu tienda propia todavía no está conectada a ANIMA.</b>
@@ -180,6 +197,8 @@ function vMiTienda(a){
       <select class="ld-sel on" data-tprango aria-label="Periodo">${TP_RANGOS.map(([k, x]) => opt(k, x, TP.rango)).join("")}</select>
       <span class="ad-per muted">Datos en vivo de sarkpew1.com/tienda · ${esc(tpHace(TP.hora))}${TP.error ? " · ⚠ " + esc(TP.error) : ""}</span>
       <button class="btn ghost sm" data-tpsync ${TP.cargando ? "disabled" : ""}>${TP.cargando ? "Actualizando…" : "↻ Actualizar"}</button>
+      <a class="btn ghost sm" href="${TP_URL}" target="_blank" rel="noopener">Abrir la tienda ↗</a>
+      ${typeof TW !== "undefined" && TW.con ? `<button class="btn ghost sm" data-tpshopify>Ver Shopify (antigua)</button>` : ""}
     </div>`;
   const kpis = `<div class="ad-kpis">
       ${tile("Ventas", tpPeso(r.ventas), delta(r.ventas, r.ventas0), "Pedidos pagados del periodo (pagado, despachado, entregado o por revisar)")}
@@ -331,9 +350,11 @@ function tpCambiarEstado(dest){
 function tpVariante(id){ for(const p of tpProductos()) for(const v of p.tienda_variantes || []) if(v.id === id) return v; return null; }
 
 document.addEventListener("click", e => {
-  if(state.view !== "mitienda") return;
+  if(state.view !== "tienda") return;
   const t = e.target;
   if(t.closest("[data-tpsync]")){ tpCargar(); return; }
+  if(t.closest("[data-tpshopify]")){ TP.verShopify = true; TP.open = null; renderView(); return; }
+  if(t.closest("[data-tpvolver]")){ TP.verShopify = false; renderView(); return; }
   const tab = t.closest("[data-tptab]"); if(tab){ TP.pestana = tab.dataset.tptab; TP.buscar = ""; renderView(); return; }
   const fi = t.closest("[data-tpfiltro]"); if(fi){ TP.filtro = fi.dataset.tpfiltro; renderView(); return; }
   if(t.closest("[data-tpback]")){ TP.open = null; renderView(); return; }
@@ -360,16 +381,16 @@ document.addEventListener("click", e => {
   const pr = t.closest("[data-tpprod]"); if(pr){ TP.pestana = "productos"; renderView(); requestAnimationFrame(() => { const el = document.getElementById("tp-p-" + pr.dataset.tpprod); if(el) el.scrollIntoView({ behavior: "smooth", block: "center" }); }); return; }
 });
 document.addEventListener("change", e => {
-  if(state.view !== "mitienda") return;
+  if(state.view !== "tienda") return;
   if(e.target.matches("[data-tprango]")){ TP.rango = e.target.value; renderView(); }
 });
 document.addEventListener("input", e => {
-  if(state.view !== "mitienda" || !e.target.matches("[data-tpbuscar]")) return;
+  if(state.view !== "tienda" || !e.target.matches("[data-tpbuscar]")) return;
   TP.buscar = e.target.value;
   clearTimeout(TP._b); TP._b = setTimeout(() => { renderView(); const i = document.querySelector("[data-tpbuscar]"); if(i){ i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 250);
 });
 document.addEventListener("keydown", e => {
-  if(state.view !== "mitienda") return;
+  if(state.view !== "tienda") return;
   if(e.key === "Escape" && TP.open){ TP.open = null; renderView(); return; }
   if(e.key === "Enter" && e.target.matches && e.target.matches("[data-tppedido]") && e.target.tagName !== "BUTTON"){ TP.open = e.target.dataset.tppedido; renderView(); }
 });
