@@ -628,7 +628,7 @@ function renderView(){
   // Consejo) lleva al aviso de próxima apertura.
   if(sectionOfView(state.view)==="mundo" && !mundoAbierto()) state.view="mundo";
   const fn = (state.view==="mundo" && !mundoAbierto()) ? vMundoPronto : { mialma:vMiAlma, taller:vTaller, mundo:vMundo, miplan:vMiPlan, trayectoria:vTrayectoria, portafolio:vPortafolio, proyectos:vProyectos,
-    finanzas:vFinanzas, clientes:vClientes, centro:(typeof vCentro==="function"?vCentro:vMiAlma), anuncios:(typeof vAnuncios==="function"?vAnuncios:vMiAlma), marketing:(typeof vMarketing==="function"?vMarketing:vMiAlma), tienda:(typeof vTiendaWeb==="function"?vTiendaWeb:(typeof vTienda==="function"?vTienda:vMiAlma)), tiktok:(typeof vTiktok==="function"?vTiktok:vMiAlma), cotizador:vCotizador, agenda:(typeof vCalTaller==="function"?vCalTaller:vAgenda), tareas:vTareas, memoria:vMemoria, biblioteca:vBiblioteca,
+    finanzas:vFinanzas, clientes:vClientes, centro:(typeof vCentro==="function"?vCentro:vMiAlma), anuncios:(typeof vAnuncios==="function"?vAnuncios:vMiAlma), marketing:(typeof vMarketing==="function"?vMarketing:vMiAlma), tienda:(typeof vTiendaWeb==="function"?vTiendaWeb:vMiAlma), tiktok:(typeof vTiktok==="function"?vTiktok:vMiAlma), cotizador:vCotizador, agenda:(typeof vCalTaller==="function"?vCalTaller:vAgenda), tareas:vTareas, memoria:vMemoria, biblioteca:vBiblioteca,
     cronologia:vCronologia, insignias:vInsignias, estadisticas:vEstadisticas, visibilidad:vVisibilidad, consejo:vConsejo,
     config:vConfig, consola:vConsola, clanpanel:vClanPanel, equipo:vEquipo, calendario:vCalendario, proyectos_clan:vProyectosClan,
     recordatorios:vRecordatorios, comunidad:vComunidad, world_wandering_traces:vWanderingTraces, santuario:vSantuario,

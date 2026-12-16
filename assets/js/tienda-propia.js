@@ -23,15 +23,14 @@
    - El precio no se cambia aquí: la vitrina lo lee de
      tienda/catalogo.json (repo PEW1-2.0-WEB).
 
-   La página «Tienda web» del Taller muestra esta tienda cuando el
-   puente está conectado; si no, sigue mostrando la vista de Shopify
-   de tienda.js (y desde aquí se puede abrir esa vista antigua).
+   La página «Tienda web» del Taller muestra solo esta tienda: la
+   vista de Shopify (tienda.js) ya no se carga en STUDIO.
 
-   Vive en `TP`, en memoria, como `TW` y `AD`.
+   Vive en `TP`, en memoria, como `AD`.
    =========================================================== */
 
 const TP = { datos: null, conectada: undefined, cargando: false, error: "", almaId: null, hora: 0,
-             rango: "30", verShopify: false, filtro: "atencion", buscar: "", open: null, busy: "", pestana: "pedidos", timer: null };
+             rango: "30", filtro: "atencion", buscar: "", open: null, busy: "", pestana: "pedidos", timer: null };
 
 const TP_ESTADO = {
   creado:     ["Pagando", "ad-rev", "Abrió el pago de Mercado Pago; el stock queda apartado 35 minutos"],
@@ -158,17 +157,8 @@ function tpClientes(){
 }
 
 /* ---------- vista ---------- */
-/* La página «Tienda web»: la tienda propia si el puente está conectado;
-   si no, la vista de Shopify de siempre (tienda.js). */
-function vTiendaWeb(a){
-  if(!a.live || !Cloud.enabled || typeof vTienda !== "function") return vMiTienda(a);
-  if(TP.almaId && TP.almaId !== a.almaId) Object.assign(TP, { datos: null, conectada: undefined, open: null, error: "", verShopify: false });
-  if(TP.conectada === undefined){ setTimeout(() => tpCargar(), 0); return `<div class="grid"><div class="card s12 ld-cargando"><span class="ld-spin"></span>Cargando tu tienda…</div></div>`; }
-  if(TP.conectada === false) return vTienda(a);
-  if(TP.verShopify) return `<div class="grid"><div class="card s12"><button class="btn ghost sm" data-tpvolver>← Volver a la tienda (sarkpew1.com/tienda)</button></div></div>` + vTienda(a);
-  if(typeof TW !== "undefined" && TW.con === undefined && typeof twCargar === "function") setTimeout(twCargar, 0);
-  return vMiTienda(a);
-}
+/* La página «Tienda web» es solo la tienda propia: Shopify ya no se usa en STUDIO. */
+function vTiendaWeb(a){ return vMiTienda(a); }
 
 function vMiTienda(a){
   if(!a.live || !Cloud.enabled) return `<div class="grid"><div class="card s12"><p class="muted">La tienda web necesita tu sesión en la nube de ANIMA.</p></div></div>`;
@@ -198,7 +188,6 @@ function vMiTienda(a){
       <span class="ad-per muted">Datos en vivo de sarkpew1.com/tienda · ${esc(tpHace(TP.hora))}${TP.error ? " · ⚠ " + esc(TP.error) : ""}</span>
       <button class="btn ghost sm" data-tpsync ${TP.cargando ? "disabled" : ""}>${TP.cargando ? "Actualizando…" : "↻ Actualizar"}</button>
       <a class="btn ghost sm" href="${TP_URL}" target="_blank" rel="noopener">Abrir la tienda ↗</a>
-      ${typeof TW !== "undefined" && TW.con ? `<button class="btn ghost sm" data-tpshopify>Ver Shopify (antigua)</button>` : ""}
     </div>`;
   const kpis = `<div class="ad-kpis">
       ${tile("Ventas", tpPeso(r.ventas), delta(r.ventas, r.ventas0), "Pedidos pagados del periodo (pagado, despachado, entregado o por revisar)")}
@@ -353,8 +342,6 @@ document.addEventListener("click", e => {
   if(state.view !== "tienda") return;
   const t = e.target;
   if(t.closest("[data-tpsync]")){ tpCargar(); return; }
-  if(t.closest("[data-tpshopify]")){ TP.verShopify = true; TP.open = null; renderView(); return; }
-  if(t.closest("[data-tpvolver]")){ TP.verShopify = false; renderView(); return; }
   const tab = t.closest("[data-tptab]"); if(tab){ TP.pestana = tab.dataset.tptab; TP.buscar = ""; renderView(); return; }
   const fi = t.closest("[data-tpfiltro]"); if(fi){ TP.filtro = fi.dataset.tpfiltro; renderView(); return; }
   if(t.closest("[data-tpback]")){ TP.open = null; renderView(); return; }
