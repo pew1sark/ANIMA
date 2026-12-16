@@ -413,7 +413,7 @@ const TITLES = {
   anuncios:["Anuncios","Cada anuncio de Meta, de la inversión al trabajo ganado."],
   marketing:["Marketing Machine","El ciclo diario: investigar, producir, subir, calificar y escalar anuncios."],
   tiktok:["TikTok","Tus anuncios de TikTok: inversión, video, comentarios y formularios, hasta el trabajo ganado."],
-  tienda:["Tienda web","Tu tienda de Shopify en vivo, cruzada con tus anuncios: quién entra, quién compra y cuánto vuelve."],
+  tienda:["Tienda web","Tu tienda en vivo (sarkpew1.com/tienda): pedidos, pagos de Mercado Pago, stock y clientes, con control de despacho y stock."],
   centro:["Centro de clientes","Las solicitudes de tus anuncios llegan aquí: léelas, confírmalas y conversa por WhatsApp."],
   proyectos:["Proyectos","Lo que está vivo ahora mismo."],
   tareas:["Tareas","Lo que hay que hacer, por prioridad."],
@@ -628,7 +628,7 @@ function renderView(){
   // Consejo) lleva al aviso de próxima apertura.
   if(sectionOfView(state.view)==="mundo" && !mundoAbierto()) state.view="mundo";
   const fn = (state.view==="mundo" && !mundoAbierto()) ? vMundoPronto : { mialma:vMiAlma, taller:vTaller, mundo:vMundo, miplan:vMiPlan, trayectoria:vTrayectoria, portafolio:vPortafolio, proyectos:vProyectos,
-    finanzas:vFinanzas, clientes:vClientes, centro:(typeof vCentro==="function"?vCentro:vMiAlma), anuncios:(typeof vAnuncios==="function"?vAnuncios:vMiAlma), marketing:(typeof vMarketing==="function"?vMarketing:vMiAlma), tienda:(typeof vTienda==="function"?vTienda:vMiAlma), tiktok:(typeof vTiktok==="function"?vTiktok:vMiAlma), cotizador:vCotizador, agenda:(typeof vCalTaller==="function"?vCalTaller:vAgenda), tareas:vTareas, memoria:vMemoria, biblioteca:vBiblioteca,
+    finanzas:vFinanzas, clientes:vClientes, centro:(typeof vCentro==="function"?vCentro:vMiAlma), anuncios:(typeof vAnuncios==="function"?vAnuncios:vMiAlma), marketing:(typeof vMarketing==="function"?vMarketing:vMiAlma), tienda:(typeof vTiendaWeb==="function"?vTiendaWeb:(typeof vTienda==="function"?vTienda:vMiAlma)), tiktok:(typeof vTiktok==="function"?vTiktok:vMiAlma), cotizador:vCotizador, agenda:(typeof vCalTaller==="function"?vCalTaller:vAgenda), tareas:vTareas, memoria:vMemoria, biblioteca:vBiblioteca,
     cronologia:vCronologia, insignias:vInsignias, estadisticas:vEstadisticas, visibilidad:vVisibilidad, consejo:vConsejo,
     config:vConfig, consola:vConsola, clanpanel:vClanPanel, equipo:vEquipo, calendario:vCalendario, proyectos_clan:vProyectosClan,
     recordatorios:vRecordatorios, comunidad:vComunidad, world_wandering_traces:vWanderingTraces, santuario:vSantuario,
