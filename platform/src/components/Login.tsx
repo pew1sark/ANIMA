@@ -1,11 +1,11 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useAuth } from '@/core/auth/AuthContext';
 import { Marca, Apex, ApexCompany } from '@/components/Marca';
-import { accesoService, correoParaRecuperar, invitacionStudio } from '@/services/acceso.service';
+import { accesoService, codigoDeInvitacion, correoParaRecuperar } from '@/services/acceso.service';
 import { env } from '@/config/env';
 import { Oscuro } from '@/components/Oscuro';
 
-type Vista = 'entrar' | 'crear' | 'activar' | 'recuperar' | 'solicitar' | 'pausa';
+type Vista = 'entrar' | 'comprobando' | 'crear' | 'invitacion-no-vale' | 'activar' | 'recuperar' | 'solicitar' | 'pausa';
 
 /* La puerta de ANIMA TSC. Cuatro cosas se pueden hacer sin sesión: entrar,
    activar una invitación, recuperar la contraseña y pedir acceso. Registrarse
@@ -22,10 +22,20 @@ export function Login() {
      enlace que se le pasa a quien no puede entrar, para no tener que explicarle
      tres pasos por teléfono. */
   const correo = correoParaRecuperar();
-  /* `?invitacion=CÓDIGO` es el enlace que se manda a quien entra a STUDIO:
-     abre directo en crear cuenta. */
+  /* `?invitacion=CÓDIGO` es el enlace que se manda a quien entra a STUDIO.
+     Abre «Crear cuenta» solo si la base dice que el código sigue vigente. */
+  const codigo = correo === null ? codigoDeInvitacion() : null;
   const [vista, setVista] = useState<Vista>(
-    correo !== null ? 'recuperar' : invitacionStudio() ? 'crear' : 'entrar');
+    correo !== null ? 'recuperar' : codigo ? 'comprobando' : 'entrar');
+
+  useEffect(() => {
+    if (!codigo) return;
+    let vigente = true;
+    accesoService.invitacionVigente(codigo).then(ok => {
+      if (vigente) setVista(v => v === 'comprobando' ? (ok ? 'crear' : 'invitacion-no-vale') : v);
+    });
+    return () => { vigente = false; };
+  }, [codigo]);
 
   return (
     <Oscuro className="min-h-full grid lg:grid-cols-[1.04fr_.96fr]">
@@ -35,7 +45,9 @@ export function Login() {
         <div className="w-full max-w-[430px] aparece">
           <Tarjeta>
             {vista === 'entrar'    && <Entrar irA={setVista} />}
-            {vista === 'crear'     && <Crear irA={setVista} />}
+            {vista === 'comprobando' && <p className="text-[13.5px] text-muted text-center py-10">Revisando tu invitación…</p>}
+            {vista === 'crear' && codigo && <Crear irA={setVista} codigo={codigo} />}
+            {vista === 'invitacion-no-vale' && <InvitacionNoVale irA={setVista} />}
             {vista === 'activar'   && <Activar volver={() => setVista('entrar')} irA={setVista} />}
             {vista === 'recuperar' && <Recuperar volver={() => setVista('entrar')} irA={setVista}
                                                    correoInicial={correo ?? ''} />}
@@ -248,7 +260,7 @@ const OjoCerrado = () => (
    resultado —una cuenta con su Alma, plan Starter— en una sola tarjeta y con
    la estética de la plataforma. Con sesión, App ve la línea STUDIO en
    `mis_lineas()` y la lleva directo a su Home. */
-function Crear({ irA }: { irA: (v: Vista) => void }) {
+function Crear({ irA, codigo }: { irA: (v: Vista) => void; codigo: string }) {
   const [nombre, setNombre] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -263,7 +275,7 @@ function Crear({ irA }: { irA: (v: Vista) => void }) {
     if (password.length < 8) { setError('La contraseña necesita al menos 8 caracteres.'); return; }
     setBusy(true); setError(null); setYaExiste(false);
     try {
-      const { conSesion } = await accesoService.crearCuentaStudio(email, password, nombre);
+      const { conSesion } = await accesoService.crearCuentaStudio(email, password, nombre, codigo);
       /* Con sesión no hay nada más que hacer aquí: AuthContext la recibe y
          App lleva a STUDIO. Sin sesión, el proyecto pidió confirmar el correo. */
       if (!conSesion) { setRevisarCorreo(true); setBusy(false); }
@@ -576,6 +588,25 @@ function Solicitar({ volver }: { volver: () => void }) {
 /* Lo que ve un Alma de la Alpha. Se le dice lo único que de verdad le importa:
    que no se borró nada suyo, y cuándo vuelve. Sin pedir disculpas y sin
    prometer fechas que no existen. */
+/* El enlace llegó, pero el código venció, se agotó o lo apagaron. No se dice
+   cuál de las tres: daría pistas a quien prueba códigos. A quien sí lo
+   recibió de buena fe se le dan las dos salidas que le sirven. */
+function InvitacionNoVale({ irA }: { irA: (v: Vista) => void }) {
+  return (
+    <div className="aparece">
+      <Cabecera titulo="Esta invitación ya no está activa"
+        texto="Puede que haya vencido o que ya se usaron todos sus cupos. Pide un enlace nuevo a quien te invitó, o deja tu solicitud y te escribimos." />
+      <button onClick={() => irA('solicitar')} className="b b-pri b-lg b-blq">Pedir acceso</button>
+      <p className="text-[12.5px] text-muted text-center mt-4">
+        ¿Ya tienes cuenta?{' '}
+        <button type="button" onClick={() => irA('entrar')} className="font-bold text-ink hover:underline">
+          Entrar
+        </button>
+      </p>
+    </div>
+  );
+}
+
 function EnPausa({ volver }: { volver: () => void }) {
   return (
     <div className="aparece">

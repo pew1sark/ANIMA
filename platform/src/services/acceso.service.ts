@@ -20,27 +20,30 @@ export interface Solicitud {
 
 /* Invitación a STUDIO: animatsc.com/app/?invitacion=CÓDIGO
    ---------------------------------------------------------------------------
-   Abre «Crear cuenta» en vez de «Entrar». La cuenta nace en STUDIO con plan
-   Starter: handle_new_user le crea el Alma (plan ALMA) y la base no deja que
-   el Alma se suba de plan sola (migración 0141). Sin el enlace, aquí no se
-   puede crear una cuenta. */
-const CODIGO_STUDIO = 'ANIMA-2026';
-export function invitacionStudio(): boolean {
+   El código NO se compara aquí: vive en `studio_invitaciones` (migración 0149)
+   y lo decide la base dos veces. Antes de mostrar el formulario,
+   `invitacion_studio_vigente` dice si vale la pena abrir «Crear cuenta». Al
+   crear la cuenta, handle_new_user lo vuelve a mirar, lo gasta y solo entonces
+   despierta el Alma. La primera es por cortesía; la segunda es la cerradura.
+   Sin un código vigente, la cuenta nace sin Alma y no tiene por dónde entrar. */
+export function codigoDeInvitacion(): string | null {
   const q = new URLSearchParams(location.search);
   const codigo = (q.get('invitacion') ?? q.get('codigo') ?? '').trim().toUpperCase();
-  return codigo === CODIGO_STUDIO;
+  return codigo === '' ? null : codigo;
 }
 
 export const accesoService = {
   /* Crea la cuenta de quien llegó con el enlace de invitación a STUDIO.
      Devuelve si quedó con sesión: si el proyecto pide confirmar el correo, no
      la hay todavía, y el enlace del correo vuelve a /app/ ya con sesión. */
-  async crearCuentaStudio(email: string, password: string, nombre: string) {
+  async crearCuentaStudio(email: string, password: string, nombre: string, invitacion: string) {
     const { data, error } = await supabase.auth.signUp({
       email: email.trim().toLowerCase(),
       password,
       options: {
-        data: { name: nombre.trim() || null },
+        /* `invitacion` viaja en la metadata porque es lo único que
+           handle_new_user puede leer al crear la cuenta. */
+        data: { name: nombre.trim() || null, invitacion },
         emailRedirectTo: location.origin + env.sitio + 'app/'
       }
     });
@@ -51,6 +54,14 @@ export const accesoService = {
     return { conSesion: !!data.session };
   },
 
+
+  /* Solo sí o no: la base no dice si el código venció, se agotó o nunca
+     existió. Un fallo de red cuenta como «no», y la pantalla lo dice. */
+  async invitacionVigente(codigo: string): Promise<boolean> {
+    const { data, error } = await supabase.rpc('invitacion_studio_vigente', { p_codigo: codigo });
+    if (error) return false;
+    return data === true;
+  },
 
   /* Supabase manda el correo. Vuelve a esta misma app con una sesión de
      recuperación en la URL, y ahí se fija la contraseña nueva. */
