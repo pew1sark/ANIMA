@@ -699,7 +699,7 @@ function vAlmaResumen(a){
 
 /* ===========================================================
    RESÚMENES DE LAS PESTAÑAS (Anuncios, TikTok, Tienda web, Marketing Machine)
-   Cada tarjeta lee lo que su pestaña ya tiene en memoria (AD, TT, TW, MM).
+   Cada tarjeta lee lo que su pestaña ya tiene en memoria (AD, TT, TP, MM).
    Si aún no se ha cargado, se pide una sola vez y el Resumen se vuelve a
    dibujar cuando llega: abrir el Taller no obliga a pasar por cada pestaña.
    =========================================================== */
@@ -798,34 +798,35 @@ function dshTiktok(a, D, H){
   }finally{ TT.campana = campana; }
 }
 
-/* Tienda web (Shopify): ventas, lo que espera despacho o pago, y lo que trajo Meta. */
+/* Tienda web (la tienda propia): ventas, lo que espera despacho y el stock.
+   Lee lo mismo que la pestaña (TP); Shopify ya no se usa en STUDIO. */
 function dshTienda(a, D, H){
-  if(TW.almaId && TW.almaId !== a.almaId) Object.assign(TW, { con: undefined, orders: [], sessions: [], products: [], acts: [], actsKey: "", actsListo: "", visitas: {}, open: null, autoSync: false, campana: "" });
-  if(TW.con === undefined){ dshPedir("tw:" + a.almaId, twCargar); return dshCargando("Cargando la tienda…"); }
-  if(!TW.con) return dshConectar("tienda", "Conecta tu tienda de Shopify y aquí verás ventas, pedidos por preparar, stock y cuánto vende cada anuncio.", "Conectar tienda →");
-  if(AD.con === undefined && dshModulo("anuncios")) dshPedir("ads:" + a.almaId, loadAds);
-  const p = dshPeriodoTab(D, H), campana = TW.campana;
-  TW.campana = ""; TW._camps = twCampanas();
-  try{
-    const r = twResumen(p.desde, p.hasta), r0 = twResumen(p.prevDesde, p.prevHasta), fx = twFx();
-    const spend = r.m ? r.m.spend : 0, roas = spend ? r.ventasMeta / (spend * fx) : NaN, sesOk = TW.con.sessions_ok !== false;
-    const ped = TW.orders.filter(o => !o.cancelled_at);
-    const preparar = ped.filter(o => o.financial_status === "PAID" && TW_POR_PREPARAR.includes(o.fulfillment_status)).length;
-    const cobrar = ped.filter(o => TW_POR_COBRAR.includes(o.financial_status)).length;
-    const agotados = TW.products.filter(x => x.tracks_inventory && x.inventory != null && x.inventory <= 0).length;
-    const porDia = {}; r.ped.forEach(o => { const d = twDia(o); porDia[d] = (porDia[d] || 0) + Number(o.total || 0); });
-    const pill = (t, n, ir) => `<button class="dsh-pill ${n ? "is-warn" : ""}" data-go="tienda" ${ir ? `title="${esc(ir)}"` : ""}><b>${adNum(n)}</b>${esc(t)}</button>`;
-    return `<div class="dsh-sts">
-        ${dshStat("Ventas", twMoney(r.ventas), dshVar(r.ventas, r0.ventas))}
-        ${dshStat("Pedidos", adNum(r.pedidos), dshVar(r.pedidos, r0.pedidos) || (r.nuevos ? dshCuenta(r.nuevos, "cliente nuevo", "clientes nuevos") : ""))}
-        ${dshStat("Ticket promedio", r.pedidos ? twMoney(r.ventas / r.pedidos) : "—", dshVar(r.pedidos ? r.ventas / r.pedidos : NaN, r0.pedidos ? r0.ventas / r0.pedidos : NaN))}
-        ${dshStat("Conversión", sesOk && r.visitas ? adPct(r.completadas / r.visitas, 1) : "—", sesOk ? adNum(r.visitas) + " visitas" : "sin datos de visitas")}
-        ${dshStat("Desde anuncios", twMoney(r.ventasMeta), dshCuenta(r.pedidosMeta, "pedido", "pedidos"))}
-        ${dshStat("Retorno (ROAS)", isFinite(roas) ? adDec(roas, 1) + "×" : "—", spend ? "invertido " + adMoney(spend, 0) : AD.con ? "sin inversión en el periodo" : "conecta Meta en Anuncios", isFinite(roas) ? (roas >= 1 ? "is-ok" : "is-warn") : "")}
-      </div>
-      <div class="dsh-trend"><small>Ventas por día</small>${dshSpark(dshDiasDe(p).map(d => porDia[d] || 0), "#1baf7a") || `<span class="muted">Sin ventas en el periodo.</span>`}</div>
-      <div class="dsh-pills">${pill("por preparar", preparar, "Pagados, sin despachar")}${pill("por cobrar", cobrar, "Esperan el pago")}${pill(agotados === 1 ? "producto agotado" : "productos agotados", agotados)}</div>`;
-  }finally{ TW.campana = campana; }
+  if(TP.almaId && TP.almaId !== a.almaId) Object.assign(TP, { datos: null, conectada: undefined, open: null, error: "" });
+  if(TP.conectada === undefined){ dshPedir("tp:" + a.almaId, () => tpCargar(true)); return dshCargando("Cargando la tienda…"); }
+  if(TP.conectada === false) return `<div class="dsh-empty">Tu tienda propia todavía no está conectada a ANIMA.</div>`;
+  if(!TP.datos) return `<div class="dsh-empty">No se pudo leer la tienda.${TP.error ? " " + esc(TP.error) : ""}</div>`;
+  const p = dshPeriodoTab(D, H);
+  // Día local del pedido, en el mismo formato que el periodo (AAAA-MM-DD).
+  const dia = iso => { const d = new Date(iso); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  const entre = (x, d, h) => { const k = dia(x.created_at); return k >= d && k <= h; };
+  const pagados = (d, h) => tpPedidos().filter(x => TP_PAGADOS.includes(x.estado) && entre(x, d, h));
+  const r = pagados(p.desde, p.hasta), r0 = pagados(p.prevDesde, p.prevHasta);
+  const suma = xs => xs.reduce((s, x) => s + (Number(x.total) || 0), 0);
+  const ventas = suma(r), ventas0 = suma(r0);
+  const intentos = tpPedidos().filter(x => entre(x, p.desde, p.hasta)).length;
+  const despachar = tpPedidos().filter(x => x.estado === "pagado").length;
+  const revisar = tpPedidos().filter(x => x.estado === "revisar").length;
+  const agotados = tpProductos().filter(x => x.activo).reduce((n, x) => n + (x.tienda_variantes || []).filter(v => v.activo && v.stock != null && v.stock <= 0).length, 0);
+  const porDia = {}; r.forEach(x => { const k = dia(x.created_at); porDia[k] = (porDia[k] || 0) + (Number(x.total) || 0); });
+  const pill = (t, n, ir) => `<button class="dsh-pill ${n ? "is-warn" : ""}" data-go="tienda" ${ir ? `title="${esc(ir)}"` : ""}><b>${adNum(n)}</b>${esc(t)}</button>`;
+  return `<div class="dsh-sts">
+      ${dshStat("Ventas", tpPeso(ventas), dshVar(ventas, ventas0))}
+      ${dshStat("Pedidos pagados", adNum(r.length), dshVar(r.length, r0.length))}
+      ${dshStat("Ticket promedio", r.length ? tpPeso(ventas / r.length) : "—", dshVar(r.length ? ventas / r.length : NaN, r0.length ? ventas0 / r0.length : NaN))}
+      ${dshStat("Intentos de pago", adNum(intentos), intentos ? Math.round(r.length / intentos * 100) + "% terminó pagando" : "")}
+    </div>
+    <div class="dsh-trend"><small>Ventas por día</small>${dshSpark(dshDiasDe(p).map(d => porDia[d] || 0), "#1baf7a") || `<span class="muted">Sin ventas en el periodo.</span>`}</div>
+    <div class="dsh-pills">${pill("por despachar", despachar, "Pagados, sin despachar")}${pill("por revisar", revisar, "El monto pagado no calza")}${pill(agotados === 1 ? "variante agotada" : "variantes agotadas", agotados)}</div>`;
 }
 
 /* Marketing Machine: el ritual del día y en qué etapa están las ideas. */
@@ -919,7 +920,7 @@ function vTaller(a){
     typeof vCentro === "function" && dshModulo("centro") ? `<div class="card dsh-card dsh-tab"><div class="section-title"><h2>Clientes potenciales</h2><div class="spacer"></div><button class="btn ghost sm" data-go="centro">Abrir →</button></div>${dshEmbudoLeads(D, H)}</div>` : "",
     nube && typeof vAnuncios === "function" && dshModulo("anuncios") ? dshTabCard("anuncios", "Anuncios", dshAnuncios(a, D, H), perTxt) : "",
     nube && typeof vTiktok === "function" && dshModulo("tiktok") ? dshTabCard("tiktok", "TikTok", dshTiktok(a, D, H), perTxt) : "",
-    nube && typeof vTienda === "function" && dshModulo("tienda") ? dshTabCard("tienda", "Tienda web", dshTienda(a, D, H), perTxt) : "",
+    nube && typeof vMiTienda === "function" && dshModulo("tienda") ? dshTabCard("tienda", "Tienda web", dshTienda(a, D, H), perTxt) : "",
     nube && typeof vMarketing === "function" && dshModulo("marketing") ? dshTabCard("marketing", "Marketing Machine", dshMarketing(a), "hoy") : ""
   ].filter(Boolean);
   /* 1 → ancho completo, 2 y 4 → de a dos, 3 → de a tres. */
