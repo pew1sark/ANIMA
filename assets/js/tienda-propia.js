@@ -55,6 +55,7 @@ const TP_FILTROS = [["atencion", "Pide atención"], ["pagados", "Ventas"], ["tod
 const TP_RANGOS = [["7", "7 días"], ["30", "30 días"], ["90", "90 días"], ["365", "Un año"]];
 const TP_STOCK_BAJO = 2;
 const TP_URL = "https://www.sarkpew1.com/tienda/";
+const TP_ADMIN = "https://sraphjbllkxhuuzydfkb.supabase.co/functions/v1/tienda-admin";
 
 /* ---------- formato ---------- */
 const tpPeso = n => "$" + Math.round(Number(n) || 0).toLocaleString("es-CL");
@@ -66,16 +67,19 @@ const tpItems = p => (p && p.tienda_pedido_items) || [];
 const tpUnidades = p => tpItems(p).reduce((s, i) => s + (i.cantidad || 0), 0);
 
 /* ---------- datos ---------- */
+/* La página habla directo con `tienda-admin` (Supabase de la tienda): esa
+   función valida la sesión de STUDIO y solo deja pasar a las cuentas
+   autorizadas en su tabla tienda_admins. Sin secretos en STUDIO. */
 async function tpFn(body){
   const s = await Cloud.session();
   if(!s) throw new Error("Tu sesión expiró. Vuelve a entrar.");
-  const r = await fetch(SB_URL + "/functions/v1/tienda-propia", {
+  const r = await fetch(TP_ADMIN, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "Authorization": "Bearer " + s.access_token, "apikey": SB_KEY },
-    body: JSON.stringify({ ...body, alma_id: me().almaId })
+    headers: { "Content-Type": "application/json", "Authorization": "Bearer " + s.access_token },
+    body: JSON.stringify(body)
   });
   const j = await r.json().catch(() => ({}));
-  if(j.conectada === false || r.status === 404){ TP.conectada = false; return { conectada: false }; }
+  if(j.conectada === false || r.status === 404){ TP.conectada = false; TP.aviso = j.msg || ""; TP.usuario = j.usuario || ""; return { conectada: false }; }
   if(!r.ok || j.ok === false) throw new Error(j.msg || ("Error " + r.status));
   return j;
 }
@@ -164,8 +168,9 @@ function vMiTienda(a){
   if(!a.live || !Cloud.enabled) return `<div class="grid"><div class="card s12"><p class="muted">La tienda web necesita tu sesión en la nube de ANIMA.</p></div></div>`;
   if(TP.almaId && TP.almaId !== a.almaId) Object.assign(TP, { datos: null, conectada: undefined, open: null, error: "" });
   if(TP.conectada === undefined){ setTimeout(() => tpCargar(), 0); return `<div class="grid"><div class="card s12 ld-cargando"><span class="ld-spin"></span>Cargando tu tienda…</div></div>`; }
-  if(TP.conectada === false) return `<div class="grid ad tw"><div class="card s12"><div class="ld-empty"><b>Tu tienda propia todavía no está conectada a ANIMA.</b>
-      <span>Cuando se configure el puente con la tienda (ver docs/tienda-propia.md), aquí verás pedidos, pagos, stock y clientes en vivo.</span></div></div></div>`;
+  if(TP.conectada === false) return `<div class="grid ad tw"><div class="card s12"><div class="ld-empty"><b>${esc(TP.aviso || "Tu tienda propia todavía no está conectada a ANIMA.")}</b>
+      <span>${TP.usuario ? `Para autorizar esta cuenta, el id es <code>${esc(TP.usuario)}</code> (ver docs/tienda-propia.md).` : "Cuando se conecte la tienda (ver docs/tienda-propia.md), aquí verás pedidos, pagos, stock y clientes en vivo."}</span>
+      <button class="btn ghost sm" data-tpreintentar>Reintentar</button></div></div></div>`;
   tpVigilar();
   if(!TP.datos) return `<div class="grid ad tw"><div class="card s12"><div class="ld-empty"><b>No se pudo leer la tienda.</b><span>${esc(TP.error)}</span><button class="btn ghost sm" data-tpsync>Reintentar</button></div></div></div>`;
 
@@ -342,6 +347,7 @@ document.addEventListener("click", e => {
   if(state.view !== "tienda") return;
   const t = e.target;
   if(t.closest("[data-tpsync]")){ tpCargar(); return; }
+  if(t.closest("[data-tpreintentar]")){ TP.conectada = undefined; TP.aviso = ""; TP.usuario = ""; renderView(); return; }
   const tab = t.closest("[data-tptab]"); if(tab){ TP.pestana = tab.dataset.tptab; TP.buscar = ""; renderView(); return; }
   const fi = t.closest("[data-tpfiltro]"); if(fi){ TP.filtro = fi.dataset.tpfiltro; renderView(); return; }
   if(t.closest("[data-tpback]")){ TP.open = null; renderView(); return; }
