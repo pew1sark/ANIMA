@@ -8,16 +8,19 @@ conectado, la página lo dice en vez de caer a Shopify.
 Panel de administración de la tienda propia de PEW1 (`sarkpew1.com/tienda`,
 cobro con Mercado Pago Checkout Pro). La tienda y sus datos viven en **otro**
 proyecto de Supabase (el de la tienda); STUDIO no guarda copia: lee y cambia en
-vivo a través de un puente.
+vivo.
 
 ```
-navegador (JWT del Alma)
-  └─▶ tienda-propia  (Supabase de STUDIO)   ¿el usuario es dueño del Alma y es la dueña de la tienda?
-        └─llave─▶ tienda-admin (Supabase de la tienda, repo PEW1-2.0-WEB)
-              └─service_role─▶ tienda_productos · tienda_variantes · tienda_pedidos · tienda_pedido_items · tienda_suscriptores
+navegador de STUDIO (sesión de STUDIO)
+  └─▶ tienda-admin (Supabase de la tienda, repo PEW1-2.0-WEB)
+        ├─ pregunta a la autenticación de STUDIO quién es (llave pública de STUDIO)
+        ├─ ¿ese usuario está en public.tienda_admins?  si no → 403 «sin permiso»
+        └─service_role─▶ tienda_productos · tienda_variantes · tienda_pedidos · tienda_pedido_items · tienda_suscriptores
 ```
 
-El cobro (`tienda-pagos`) no se toca: el panel solo usa una función nueva.
+No hay secretos en STUDIO ni hace falta la función `tienda-propia` (queda en el
+repo como alternativa servidor a servidor con `TIENDA_ADMIN_LLAVE`).
+El cobro (`tienda-pagos`) no se toca.
 
 ## Qué muestra
 
@@ -52,12 +55,11 @@ El **precio** no se cambia desde aquí: la vitrina lo lee de `tienda/catalogo.js
 ## Puesta en marcha
 
 1. Supabase de la tienda: `supabase functions deploy tienda-admin --no-verify-jwt`
-   y el secreto `TIENDA_ADMIN_LLAVE` (una llave larga al azar, 32+ caracteres).
-2. Supabase de STUDIO: `supabase functions deploy tienda-propia --no-verify-jwt`
-   y los secretos `TIENDA_ADMIN_URL` (URL de `tienda-admin`), `TIENDA_ADMIN_LLAVE`
-   (la misma llave) y `TIENDA_PROPIA_ALMA` (id del Alma dueña).
-3. Publicar STUDIO (merge a `main`).
+   y la tabla `tienda_admins` (migración `tienda_admins_studio`).
+2. Publicar STUDIO (merge a `main`).
+3. Abrir Taller → Tienda web con la cuenta dueña: dice «sin permiso» y muestra
+   el id de la cuenta. Autorizarla en el Supabase de la tienda:
+   `insert into tienda_admins (studio_user_id, nota) values ('<id>', 'dueño');`
+   y pulsar «Reintentar».
 
 El resumen de la tienda en el Inicio (dashboard.js) también lee la tienda propia.
-
-Sin secretos, el panel dice que la tienda no está conectada y no muestra nada.
