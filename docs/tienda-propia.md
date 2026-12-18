@@ -63,3 +63,27 @@ El **precio** no se cambia desde aquí: la vitrina lo lee de `tienda/catalogo.js
    y pulsar «Reintentar».
 
 El resumen de la tienda en el Inicio (dashboard.js) también lee la tienda propia.
+
+## En vivo (visitas en tiempo real)
+
+Pestaña **En vivo** de la Tienda web (`assets/js/tienda-visitas.js`): quién está
+ahora en sarkpew1.com, un mapa del mundo con un punto por persona (color según
+si mira, tiene carrito, está pagando o compró), embudo visita → obra → carrito →
+pago → compra, canales (Instagram, Facebook, WhatsApp, Google…), campañas UTM,
+obras que se miran y no se venden, carritos y pagos abandonados de las últimas
+24 h, visitas por hora, países, ciudades y aparatos. Se pregunta cada 10 s
+mientras la pestaña está abierta y avisa (toast y notificación del navegador si
+se permite) cuando alguien entra al pago o compra.
+
+De dónde sale: el sitio (`assets/visitas.js`, repo PEW1-2.0-WEB) manda las
+señales a la Edge Function `tienda-visitas` del Supabase de la tienda, que las
+guarda en `tienda_visitas` / `tienda_visitas_vivo`. La pestaña lee de la misma
+función con la sesión de STUDIO (misma puerta que `tienda-admin`).
+
+Privacidad: sesión anónima al azar que dura lo que la pestaña, sin cookies; la
+IP solo se usa para ubicar la ciudad (GeoJS) y no se guarda; respeta Do Not
+Track / GPC; no cuenta robots.
+
+Puesta en marcha: migración `supabase/migrations/20261218_tienda_visitas.sql` y
+`supabase functions deploy tienda-visitas --no-verify-jwt` (repo PEW1-2.0-WEB),
+publicar el sitio y luego STUDIO.
