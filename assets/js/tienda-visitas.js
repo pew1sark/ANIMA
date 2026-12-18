@@ -41,13 +41,17 @@ function tvBandera(cc){
   if(!cc || !/^[A-Z]{2}$/.test(cc)) return "";
   return String.fromCodePoint(...[...cc].map(ch => 0x1F1E6 + ch.charCodeAt(0) - 65));
 }
-function tvDonde(v){ return [v.ciudad, v.pais_nombre || v.pais].filter(Boolean).join(", ") || "Ubicación desconocida"; }
+/* El servicio de ubicación entrega el país en inglés: se muestra en español con el código. */
+let tvPaises = null; try{ tvPaises = new Intl.DisplayNames(["es"], { type: "region" }); }catch(e){}
+function tvPais(cc, nombre){ try{ if(tvPaises && cc && /^[A-Z]{2}$/.test(cc)) return tvPaises.of(cc); }catch(e){} return nombre || cc || ""; }
+function tvDonde(v){ return [v.ciudad, tvPais(v.pais, v.pais_nombre)].filter(Boolean).join(", ") || "Ubicación desconocida"; }
 function tvMinutos(desde){ const m = Math.max(0, Math.round((Date.now() - new Date(desde).getTime()) / 60000)); return m < 1 ? "recién llegó" : m < 60 ? m + " min en el sitio" : Math.floor(m / 60) + " h " + (m % 60) + " min"; }
 function tvQueMira(v){
   if(v.producto_titulo) return (v.estado === "pago" ? "Pagando: " : v.estado === "carrito" ? "Carrito: " : "Mira: ") + v.producto_titulo;
   const r = v.ruta || "";
   if(/#\/carrito/.test(r)) return v.estado === "pago" ? "En el pago" : "En el carrito";
   if(/^\/tienda\/gracias/.test(r)) return "Página de gracias";
+  if(/#\/p\//.test(r)) return "Obra · " + decodeURIComponent(r.split("#/p/")[1] || "").replace(/-/g, " ");
   if(/^\/tienda/.test(r)) return /#\/c\//.test(r) ? "Tienda · " + decodeURIComponent(r.split("#/c/")[1] || "").replace(/-/g, " ") : "Tienda";
   if(/^\/animal-interior/.test(r)) return "Animal Interior";
   return r === "/" || !r ? "Inicio" : r;
@@ -222,7 +226,7 @@ function tvHTML(){
   const canales = tpBarras((D.canales || []).slice(0, 8).map(c => ({ n: tvCanal(c.canal)[0], v: c.sesiones,
       s: [c.pagadas ? tpNum(c.pagadas) + " por anuncio" : "", c.compras ? tpNum(c.compras) + " compra" + (c.compras === 1 ? "" : "s") : (c.carro ? tpNum(c.carro) + " con carrito" : "")].filter(Boolean).join(" · ") })),
     P.sesiones, tpNum, "Todavía no hay visitas en este periodo.");
-  const paises = tpBarras((D.paises || []).slice(0, 8).map(p => ({ n: (tvBandera(p.pais) + " " + (p.nombre || p.pais)).trim(), v: p.sesiones, s: p.compras ? tpNum(p.compras) + " compra" + (p.compras === 1 ? "" : "s") : "" })),
+  const paises = tpBarras((D.paises || []).slice(0, 8).map(p => ({ n: (tvBandera(p.pais) + " " + tvPais(p.pais, p.nombre)).trim(), v: p.sesiones, s: p.compras ? tpNum(p.compras) + " compra" + (p.compras === 1 ? "" : "s") : "" })),
     P.sesiones, tpNum, "Sin ubicación todavía.");
   const ciudades = tpBarras((D.ciudades || []).slice(0, 8).map(c => ({ n: c.ciudad, v: c.sesiones, s: [c.region, c.pais].filter(Boolean).join(", ") })), P.sesiones, tpNum, "Sin ubicación todavía.");
 
@@ -230,7 +234,7 @@ function tvHTML(){
   /* «Miran y no compran»: muchas vistas y ninguna compra. Ahí puede faltar
      una foto, un precio más claro o un empujón (cupón, historia en Instagram). */
   const tabla = obras.length ? `<table class="tabla tv-obras"><thead><tr><th>Obra</th><th>Vistas</th><th>Personas</th><th>Carrito</th><th>Pago</th><th>Compras</th></tr></thead><tbody>
-      ${obras.slice(0, 12).map(o => `<tr${!o.compras && o.personas >= 5 ? ` class="tv-frio" title="Mucha gente la mira y nadie la compra"` : ""}><td><b>${esc(o.titulo || o.producto)}</b>${!o.compras && o.personas >= 5 ? ` <span class="ad-st ad-rev">miran y no compran</span>` : ""}</td>
+      ${obras.slice(0, 12).map(o => `<tr${!o.compras && o.personas >= 8 ? ` class="tv-frio" title="Mucha gente la mira y nadie la compra"` : ""}><td><b>${esc(o.titulo || o.producto)}</b>${!o.compras && o.personas >= 8 ? ` <span class="ad-st ad-rev">miran y no compran</span>` : ""}</td>
         <td>${tpNum(o.vistas)}</td><td>${tpNum(o.personas)}</td><td>${tpNum(o.carro)}</td><td>${tpNum(o.pago)}</td><td>${o.compras ? `<b>${tpNum(o.compras)}</b>` : "0"}</td></tr>`).join("")}</tbody></table>`
     : `<p class="muted tp2-vacio">Todavía nadie ha abierto una obra en este periodo.</p>`;
 
