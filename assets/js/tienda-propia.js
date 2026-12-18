@@ -382,15 +382,17 @@ function vMiTienda(a){
         <span class="ad-st ${x.tipo === "bajo" || x.tipo === "pendiente" ? "ad-rev" : "ad-bad"}">${esc(x.txt)}</span><span class="tp2-atn-d">${esc(x.det)}</span><span class="tp2-atn-go" aria-hidden="true">›</span></button></li>`).join("")}</ul>`
     : `<div class="tp2-ok"><span aria-hidden="true">✓</span><div><b>Todo al día</b><small class="muted">No hay pedidos por despachar ni productos agotados.</small></div></div>`;
 
-  const pestanas = [["resumen", "Resumen"], ["pedidos", "Pedidos"], ["productos", "Productos y stock"], ["clientes", "Clientes"]];
-  const cuentaTab = { pedidos: tpPedidos().filter(p => ["pagado", "revisar", "pendiente"].includes(p.estado)).length, productos: tpProductos().length, clientes: tpClientes().length };
+  const pestanas = [["resumen", "Resumen"], ["vivo", "En vivo"], ["pedidos", "Pedidos"], ["productos", "Productos y stock"], ["clientes", "Clientes"]];
+  /* «En vivo» (tienda-visitas.js): se pide una vez al abrir la tienda para que la pestaña muestre cuántos hay ahora. */
+  if(typeof tvCargar === "function" && !TV.datos && !TV.cargando && !TV.error) setTimeout(tvCargar, 0);
+  const cuentaTab = { vivo: typeof TV !== "undefined" && TV.datos ? (TV.datos.vivos || []).length : 0, pedidos: tpPedidos().filter(p => ["pagado", "revisar", "pendiente"].includes(p.estado)).length, productos: tpProductos().length, clientes: tpClientes().length };
   const tabs = `<nav class="tp2-tabs" role="tablist">${pestanas.map(([v, x]) => `<button role="tab" aria-selected="${TP.pestana === v}" class="${TP.pestana === v ? "on" : ""}" data-tptab="${v}">${esc(x)}${cuentaTab[v] ? `<i>${tpNum(cuentaTab[v])}</i>` : ""}</button>`).join("")}</nav>`;
-  const cuerpo = TP.pestana === "productos" ? tpProductosHTML() : TP.pestana === "clientes" ? tpClientesHTML() : TP.pestana === "pedidos" ? tpPedidosHTML(dias) : tpResumenHTML(dias);
+  const cuerpo = TP.pestana === "vivo" && typeof tvHTML === "function" ? tvHTML() : TP.pestana === "productos" ? tpProductosHTML() : TP.pestana === "clientes" ? tpClientesHTML() : TP.pestana === "pedidos" ? tpPedidosHTML(dias) : tpResumenHTML(dias);
 
   return `<div class="grid ad tw tp tp2">
     <div class="card s12 tp2-top">${cabeza}${kpis}</div>
     <div class="card s12 tp2-atn-card"><div class="ad-h"><h3>Pide atención</h3><small class="muted">${tpNum(atencion.length)} cosa${atencion.length === 1 ? "" : "s"}</small></div>${atn}</div>
-    <div class="card s12 tp2-body">${tabs}<div class="tp2-panel ${TP.pestana === "resumen" ? "tp2-sinpad" : ""}">${cuerpo}</div></div>
+    <div class="card s12 tp2-body">${tabs}<div class="tp2-panel ${TP.pestana === "resumen" || TP.pestana === "vivo" ? "tp2-sinpad" : ""}">${cuerpo}</div></div>
     ${TP.open ? tpCajonHTML(TP.open) : ""}
   </div>`;
 }
