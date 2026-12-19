@@ -71,13 +71,13 @@ const tpUnidades = p => tpItems(p).reduce((s, i) => s + (i.cantidad || 0), 0);
 /* La página habla directo con `tienda-admin` (Supabase de la tienda): esa
    función valida la sesión de STUDIO y solo deja pasar a las cuentas
    autorizadas en su tabla tienda_admins. Sin secretos en STUDIO. */
-async function tpFn(body){
-  const s = await Cloud.session();
+async function tpFn(body, sesion){
+  const s = sesion || await Cloud.session();
   if(!s) throw Object.assign(new Error("Tu sesión expiró. Vuelve a entrar."), { status: 401 });
   const r = await fetch(TP_ADMIN, {
     method: "POST",
     headers: { "Content-Type": "application/json", "Authorization": "Bearer " + s.access_token },
-    body: JSON.stringify(body)
+    body: JSON.stringify(body), ...(body.accion === "suscriptores" ? { cache: "no-store" } : {})
   });
   const j = await r.json().catch(() => ({}));
   if(j.conectada === false || r.status === 404) return { conectada: false, msg: j.msg, usuario: j.usuario };
@@ -103,6 +103,7 @@ async function tpCargar(silencioso){
       return true;
     }else{
       TP.conectada = false; TP.aviso = j.msg || ""; TP.usuario = j.usuario || "";
+      tpSusCerrar();
       TP.datos = null; TP.open = null; TP.comprasVistas = null; TP.comprasNuevas = [];
     }
   }catch(e){
@@ -110,6 +111,7 @@ async function tpCargar(silencioso){
     console.error("ANIMA · tienda propia", e);
     TP.error = e.message || String(e);
     if(e.status === 401 || e.status === 403){
+      tpSusCerrar();
       TP.datos = null; TP.open = null; TP.conectada = false; TP.aviso = TP.error;
       TP.comprasVistas = null; TP.comprasNuevas = [];
     }
@@ -139,6 +141,7 @@ function tpVigilar(){
 
 /* ---------- avisos de compras confirmadas ---------- */
 function tpOtraAlma(almaId){
+  tpSusCerrar();
   clearInterval(TP.timer);
   Object.assign(TP, { almaId, datos: null, conectada: undefined, open: null, error: "", timer: null,
     comprasVistas: null, comprasNuevas: [] });
@@ -403,6 +406,169 @@ function tpResumenHTML(dias){
   </div>`;
 }
 
+/* ---------- suscripciones PEW1 (solo lectura, con la sesión del dueño) ---------- */
+const TPS_LIMITE = 25;
+const TPS_ESTADOS = {
+  todos: ["Todos", ""],
+  activo: ["Activos", "ad-on"],
+  baja: ["Bajas", "ad-bad"],
+  sin_opt_in: ["Sin consentimiento", "ad-rev"],
+  sin_email: ["Sin correo", "ad-off"]
+};
+const TPS = { estado: "activo", pagina: 1, buscar: "", carga: false, error: "", datos: null, auth: null, rev: 0, instalados: false };
+const tpSusVisible = () => state.view === "tienda" && TP.pestana === "suscriptores" && !!TP.conectada
+  && !!me()?.live && me()?.almaId === TP.almaId;
+function tpSusCerrar(){
+  Object.assign(TPS, { estado: "activo", pagina: 1, buscar: "", carga: false, error: "", datos: null, auth: null, rev: TPS.rev + 1 });
+}
+function tpSusInstalar(){
+  if(TPS.instalados) return;
+  TPS.instalados = true;
+  if(typeof Cloud.onAuth === "function") Cloud.onAuth(s => {
+    if(!TPS.auth || s?.user?.id === TPS.auth) return;
+    tpSusCerrar(); TPS.error = "Vuelve a entrar con la cuenta autorizada de PEW1 para ver sus suscripciones.";
+    tpSusPintar();
+  });
+  // Si el taller navega a otra vista, no conservar la página de correos en memoria.
+  const vista = document.getElementById("view");
+  if(vista && typeof MutationObserver === "function") new MutationObserver(() => {
+    if((TPS.auth || TPS.carga) && !tpSusVisible()) tpSusCerrar();
+  }).observe(vista, { childList: true });
+}
+function tpSusNumero(v){
+  const n = Number(v);
+  return Number.isSafeInteger(n) && n >= 0 ? n : 0;
+}
+function tpSusFecha(s){
+  const ms = Date.parse(s || "");
+  return Number.isFinite(ms)
+    ? new Intl.DateTimeFormat("es-CL", { day: "2-digit", month: "short", year: "numeric", timeZone: "America/Santiago" }).format(ms)
+    : "—";
+}
+function tpSusOrigen(s){
+  if(typeof s !== "string" || !s.trim()) return "Sin origen";
+  const k = s.trim().toLowerCase();
+  const nombres = { popup: "Web PEW1", "popup-bienvenida": "Web PEW1", web: "Web PEW1", tienda: "Web PEW1", shopify: "Shopify", shopify_csv: "Shopify", importacion: "Importación" };
+  return Object.hasOwn(nombres, k) ? nombres[k] : s.trim().slice(0, 80);
+}
+function tpSusFiltros(){
+  const c = TPS.datos?.conteos;
+  return Object.entries(TPS_ESTADOS).map(([k,[label]]) => {
+    const n = c ? tpNum(tpSusNumero(c[k === "todos" ? "total" : k])) : "—";
+    return `<button type="button" class="tp-sus-filtro${TPS.estado === k ? " on" : ""}" aria-pressed="${TPS.estado === k}" data-tpsestado="${k}"><span>${label}</span><b>${n}</b></button>`;
+  }).join("");
+}
+function tpSusResultados(){
+  if(!tpSusVisible()) return "";
+  if(TPS.carga || (!TPS.datos && !TPS.error)) return '<div class="ld-cargando" role="status"><span class="ld-spin" aria-hidden="true"></span>Cargando suscripciones…</div>';
+  if(TPS.error) return `<div class="ld-empty" role="status"><b>No se pudo cargar la lista.</b><span>${esc(TPS.error)}</span><button type="button" class="btn ghost sm" data-tpsreload>Reintentar</button></div>`;
+  const { suscriptores, total } = TPS.datos;
+  const paginas = Math.max(1, Math.ceil(total / TPS_LIMITE));
+  const rango = total ? `${tpNum((TPS.pagina - 1) * TPS_LIMITE + 1)}–${tpNum(Math.min(TPS.pagina * TPS_LIMITE, total))} de ${tpNum(total)}` : "0 resultados";
+  const lista = suscriptores.map(s => {
+    const email = s.estado !== "sin_email" && typeof s.email === "string" ? s.email.trim() : "";
+    const [,clase] = TPS_ESTADOS[s.estado];
+    const estado = { activo: "Activo", baja: "Baja", sin_opt_in: "Sin consentimiento", sin_email: "Sin correo" }[s.estado];
+    return `<tr><td class="tp-sus-correo" data-label="Correo">${email ? `<b>${esc(email)}</b>` : '<span class="muted">Sin correo</span>'}</td>
+      <td data-label="Estado"><span class="ad-st ${clase}">${estado}</span></td><td data-label="Origen">${esc(tpSusOrigen(s.origen))}</td><td data-label="Fecha">${esc(tpSusFecha(s.created_at))}</td></tr>`;
+  }).join("");
+  if(!lista) return `<div class="ld-empty" role="status"><b>${TPS.buscar ? "No hay coincidencias." : "No hay registros en este estado."}</b><span>${TPS.buscar ? "Prueba con otro correo o limpia la búsqueda." : "Puedes cambiar el filtro para ver otros registros."}</span></div>`;
+  return `<p class="muted tp-sus-rango" role="status">${rango} registros</p>
+    <table class="tp-sus-tabla" aria-label="Lista de suscripciones PEW1"><thead><tr><th scope="col">Correo</th><th scope="col">Estado</th><th scope="col">Origen</th><th scope="col">Fecha de registro</th></tr></thead><tbody>${lista}</tbody></table>
+    ${paginas > 1 ? `<nav class="tp-sus-pag" aria-label="Páginas de suscripciones"><span class="muted">Página ${tpNum(TPS.pagina)} de ${tpNum(paginas)}</span>
+    <button type="button" class="btn ghost sm" data-tpspag="${TPS.pagina - 1}" ${TPS.pagina <= 1 ? "disabled" : ""}>Anterior</button>
+    <button type="button" class="btn ghost sm" data-tpspag="${TPS.pagina + 1}" ${TPS.pagina >= paginas ? "disabled" : ""}>Siguiente</button></nav>` : ""}`;
+}
+function tpSusPintar(){
+  const resultados = document.querySelector("[data-tpsresultados]");
+  const filtros = document.querySelector("[data-tpsfiltros]");
+  if(!tpSusVisible()){ if(resultados) resultados.replaceChildren(); return; }
+  if(!resultados || !filtros) return;
+  const estadoFoco = document.activeElement?.dataset?.tpsestado;
+  resultados.setAttribute("aria-busy", String(TPS.carga)); resultados.innerHTML = tpSusResultados();
+  filtros.innerHTML = tpSusFiltros();
+  if(estadoFoco && Object.hasOwn(TPS_ESTADOS, estadoFoco)) filtros.querySelector(`[data-tpsestado="${estadoFoco}"]`)?.focus({ preventScroll: true });
+  const reload = document.querySelector("[data-tpsrefresh]");
+  if(reload) reload.disabled = TPS.carga;
+}
+async function tpSusCargar(){
+  if(!tpSusVisible()) return;
+  const revision = ++TPS.rev, alma = TP.almaId;
+  const filtros = { estado: TPS.estado, pagina: TPS.pagina, limite: TPS_LIMITE, buscar: TPS.buscar };
+  const aunVigente = () => TPS.rev === revision && TP.almaId === alma && tpSusVisible();
+  // Se conserva el recuento para no distraer, jamás las filas de otro filtro mientras se consulta.
+  TPS.datos = TPS.datos ? { conteos: TPS.datos.conteos, suscriptores: [], total: 0 } : null;
+  TPS.carga = true; TPS.error = ""; tpSusPintar();
+  try{
+    const s = await Cloud.session();
+    if(!aunVigente()) return;
+    if(!s?.access_token || !s?.user?.id) throw Object.assign(new Error(), { status: 401 });
+    if(TPS.auth && TPS.auth !== s.user.id) TPS.datos = null;
+    TPS.auth = s.user.id;
+    const j = await tpFn({ accion: "suscriptores", ...filtros }, s);
+    const actual = await Cloud.session();
+    if(!aunVigente()) return;
+    if(actual?.user?.id !== s.user.id || j.conectada === false) throw Object.assign(new Error(), { status: 403 });
+    if(j.ok !== true || !Array.isArray(j.suscriptores) || !j.conteos) throw new Error();
+    TPS.datos = { conteos: j.conteos, total: tpSusNumero(j.total),
+      suscriptores: j.suscriptores.filter(x => x && x.estado !== "todos" && Object.hasOwn(TPS_ESTADOS, x.estado)).slice(0,TPS_LIMITE) };
+    TPS.pagina = Math.max(1, tpSusNumero(j.pagina) || filtros.pagina);
+  }catch(e){
+    if(!aunVigente()) return;
+    TPS.datos = null; TPS.auth = null;
+    TPS.error = [401,403].includes(e.status)
+      ? "Vuelve a entrar con la cuenta autorizada de PEW1 para ver sus suscripciones."
+      : "No se pudo consultar la tienda en este momento. Intenta actualizar.";
+  }finally{
+    if(!aunVigente()) return;
+    TPS.carga = false; tpSusPintar();
+  }
+}
+function tpSusHTML(){
+  tpSusInstalar();
+  if(!TPS.carga && !TPS.datos && !TPS.error) setTimeout(() => {
+    if(tpSusVisible() && !TPS.carga && !TPS.datos && !TPS.error) tpSusCargar();
+  },0);
+  return `<section class="tp-sus" aria-labelledby="tp-sus-titulo">
+    <div class="tp-sus-cabeza"><div><h3 id="tp-sus-titulo" tabindex="-1">Suscriptores PEW1</h3><p class="muted">Revisa el estado de los contactos. Esta vista no envía correos.</p></div>
+    <button type="button" class="btn ghost sm" data-tpsrefresh ${TPS.carga ? "disabled" : ""}>Actualizar lista</button></div>
+    <div class="tp-sus-filtros" data-tpsfiltros role="group" aria-label="Filtrar por estado">${tpSusFiltros()}</div>
+    <form class="tp-sus-buscar" data-tpsbuscar><input type="search" class="campo" name="correo" placeholder="Buscar por correo" value="${esc(TPS.buscar)}" maxlength="160" autocomplete="off" spellcheck="false" aria-label="Buscar por correo">
+      <button type="submit" class="btn ghost sm">Buscar</button><button type="button" class="btn ghost sm" data-tpslimpiar>Limpiar</button></form>
+    <div data-tpsresultados aria-busy="${TPS.carga}">${tpSusResultados()}</div>
+  </section>`;
+}
+function tpSusManejar(t){
+  if(!tpSusVisible()) return false;
+  if(t.closest("[data-tpsrefresh],[data-tpsreload]")){ tpSusCargar(); return true; }
+  const filtro = t.closest("[data-tpsestado]");
+  if(filtro && Object.hasOwn(TPS_ESTADOS, filtro.dataset.tpsestado)){
+    TPS.estado = filtro.dataset.tpsestado; TPS.pagina = 1; tpSusCargar(); return true;
+  }
+  if(t.closest("[data-tpslimpiar]")){
+    TPS.buscar = ""; TPS.pagina = 1;
+    const campo = document.querySelector("[data-tpsbuscar] input");
+    if(campo){ campo.value = ""; campo.focus(); }
+    tpSusCargar(); return true;
+  }
+  const pagina = t.closest("[data-tpspag]");
+  if(pagina && !pagina.disabled){
+    const n = tpSusNumero(pagina.dataset.tpspag);
+    if(!n || n > Math.ceil((TPS.datos?.total || 0) / TPS_LIMITE)) return true;
+    TPS.pagina = n;
+    const titulo = document.getElementById("tp-sus-titulo");
+    if(titulo){ titulo.focus({ preventScroll: true }); titulo.scrollIntoView({ block: "start" }); }
+    tpSusCargar(); return true;
+  }
+  return false;
+}
+document.addEventListener("submit", e => {
+  if(!tpSusVisible() || !e.target.matches("[data-tpsbuscar]")) return;
+  e.preventDefault();
+  TPS.buscar = e.target.elements.correo.value.trim().slice(0,160);
+  TPS.pagina = 1; tpSusCargar();
+});
+
 /* ---------- vista ---------- */
 /* La página «Tienda web» es solo la tienda propia: Shopify ya no se usa en STUDIO. */
 function vTiendaWeb(a){ return vMiTienda(a); }
@@ -443,6 +609,7 @@ function vMiTienda(a){
       <div class="tp2-tools">
         <div class="tp2-seg" role="group" aria-label="Periodo">${TP_RANGOS.map(([k, x]) => `<button class="${TP.rango === k ? "on" : ""}" aria-pressed="${TP.rango === k}" data-tprangob="${k}">${esc(x)}</button>`).join("")}</div>
         <button class="btn ghost sm" data-tpsync ${TP.cargando ? "disabled" : ""}>${TP.cargando ? "Actualizando…" : "↻ Actualizar"}</button>
+        <button type="button" class="btn ghost sm" data-tptab="suscriptores" data-tpsjump>Suscriptores</button>
         <a class="btn ghost sm" href="${TP_URL}" target="_blank" rel="noopener">Abrir la tienda ↗</a>
       </div>
     </header>`;
@@ -461,12 +628,12 @@ function vMiTienda(a){
         <span class="ad-st ${x.tipo === "bajo" || x.tipo === "pendiente" ? "ad-rev" : "ad-bad"}">${esc(x.txt)}</span><span class="tp2-atn-d">${esc(x.det)}</span><span class="tp2-atn-go" aria-hidden="true">›</span></button></li>`).join("")}</ul>`
     : `<div class="tp2-ok"><span aria-hidden="true">✓</span><div><b>Todo al día</b><small class="muted">No hay pedidos por despachar ni productos agotados.</small></div></div>`;
 
-  const pestanas = [["resumen", "Resumen"], ["vivo", "En vivo"], ["pedidos", "Pedidos"], ["productos", "Productos y stock"], ["clientes", "Clientes"]];
+  const pestanas = [["resumen", "Resumen"], ["suscriptores", "Suscriptores"], ["vivo", "En vivo"], ["pedidos", "Pedidos"], ["productos", "Productos y stock"], ["clientes", "Clientes"]];
   /* «En vivo» (tienda-visitas.js): se pide una vez al abrir la tienda para que la pestaña muestre cuántos hay ahora. */
   if(typeof tvCargar === "function" && !TV.datos && !TV.cargando && !TV.error) setTimeout(tvCargar, 0);
   const cuentaTab = { vivo: typeof TV !== "undefined" && TV.datos ? (TV.datos.vivos || []).length : 0, pedidos: tpPedidos().filter(p => ["pagado", "revisar", "pendiente"].includes(p.estado)).length, productos: tpProductos().length, clientes: tpClientes().length };
   const tabs = `<nav class="tp2-tabs" role="tablist">${pestanas.map(([v, x]) => `<button role="tab" aria-selected="${TP.pestana === v}" class="${TP.pestana === v ? "on" : ""}" data-tptab="${v}">${esc(x)}${cuentaTab[v] ? `<i>${tpNum(cuentaTab[v])}</i>` : ""}</button>`).join("")}</nav>`;
-  const cuerpo = TP.pestana === "vivo" && typeof tvHTML === "function" ? tvHTML() : TP.pestana === "productos" ? tpProductosHTML() : TP.pestana === "clientes" ? tpClientesHTML() : TP.pestana === "pedidos" ? tpPedidosHTML(dias) : tpResumenHTML(dias);
+  const cuerpo = TP.pestana === "vivo" && typeof tvHTML === "function" ? tvHTML() : TP.pestana === "productos" ? tpProductosHTML() : TP.pestana === "clientes" ? tpClientesHTML() : TP.pestana === "pedidos" ? tpPedidosHTML(dias) : TP.pestana === "suscriptores" ? tpSusHTML() : tpResumenHTML(dias);
 
   return `<div class="grid ad tw tp tp2">
     <div class="card s12 tp2-top">${cabeza}${kpis}</div>
@@ -626,9 +793,19 @@ document.addEventListener("click", e => {
   if(state.view !== "tienda") return;
   const t = e.target;
 
-  if(t.closest("[data-tpsync]")){ tpCargar(); return; }
+  if(t.closest("[data-tpsync]")){ tpCargar(); if(tpSusVisible()) tpSusCargar(); return; }
+  if(tpSusManejar(t)) return;
   if(t.closest("[data-tpreintentar]")){ TP.conectada = undefined; TP.aviso = ""; TP.usuario = ""; renderView(); return; }
-  const tab = t.closest("[data-tptab]"); if(tab){ TP.pestana = tab.dataset.tptab; TP.buscar = ""; renderView(); return; }
+  const tab = t.closest("[data-tptab]");
+  if(tab){
+    if(TP.pestana === "suscriptores" && tab.dataset.tptab !== TP.pestana) tpSusCerrar();
+    TP.pestana = tab.dataset.tptab; TP.buscar = ""; renderView();
+    if(tab.hasAttribute("data-tpsjump")) requestAnimationFrame(() => {
+      const titulo = document.getElementById("tp-sus-titulo");
+      if(titulo){ titulo.focus({ preventScroll: true }); titulo.scrollIntoView({ block: "start" }); }
+    });
+    return;
+  }
   const fi = t.closest("[data-tpfiltro]"); if(fi){ TP.filtro = fi.dataset.tpfiltro; renderView(); return; }
   const rb = t.closest("[data-tprangob]"); if(rb){ TP.rango = rb.dataset.tprangob; renderView(); return; }
   const me2 = t.closest("[data-tpmetrica]"); if(me2){ TP.metrica = me2.dataset.tpmetrica; renderView(); return; }
