@@ -18,7 +18,7 @@
 
    Mientras la pestaña está abierta se pregunta cada 10 s, y avisa con
    un toast (y con una notificación del navegador si se permite) cuando
-   alguien entra al pago o compra.
+   alguien entra al pago. Las ventas confirmadas se avisan en Tienda web.
 
    Vive en `TV`, en memoria. Se apoya en TP (tienda-propia.js).
    =========================================================== */
@@ -85,18 +85,18 @@ function tvVigilar(){
   }, TV_CADA_MS);
 }
 
-/* Aviso cuando una sesión pasa a «pagando» o «compró». La primera carga no
+/* Aviso cuando una sesión pasa a «pagando». La primera carga no
    avisa: solo lo que cambia mientras miras. */
 function tvAvisar(j){
   const nuevos = [];
   for(const v of j.vivos || []){
     const antes = TV.visto[v.sesion];
-    if(!TV.primera && (v.estado === "pago" || v.estado === "compro") && antes !== v.estado) nuevos.push(v);
+    if(!TV.primera && v.estado === "pago" && antes !== v.estado) nuevos.push(v);
     TV.visto[v.sesion] = v.estado;
   }
   TV.primera = false;
   for(const v of nuevos.slice(0, 3)){
-    const txt = (v.estado === "compro" ? "¡Venta! " : "Alguien está pagando: ") + (v.producto_titulo || "tu carrito") + " · " + tvDonde(v);
+    const txt = "Alguien está pagando: " + (v.producto_titulo || "tu carrito") + " · " + tvDonde(v);
     if(typeof toast === "function") toast(txt);
     try{ if(window.Notification && Notification.permission === "granted") new Notification("Tienda PEW1", { body: txt, tag: "tv-" + v.sesion + v.estado }); }catch(e){}
   }

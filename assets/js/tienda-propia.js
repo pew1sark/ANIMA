@@ -31,7 +31,7 @@
 
 const TP = { datos: null, conectada: undefined, cargando: false, error: "", almaId: null, hora: 0,
              rango: "30", filtro: "atencion", buscar: "", open: null, busy: "", pestana: "resumen", timer: null,
-             metrica: "ventas" };
+             metrica: "ventas", comprasVistas: null, comprasNuevas: [] };
 
 const TP_ESTADO = {
   creado:     ["Pagando", "ad-rev", "Abrió el pago de Mercado Pago; el stock queda apartado 35 minutos"],
@@ -73,33 +73,52 @@ const tpUnidades = p => tpItems(p).reduce((s, i) => s + (i.cantidad || 0), 0);
    autorizadas en su tabla tienda_admins. Sin secretos en STUDIO. */
 async function tpFn(body){
   const s = await Cloud.session();
-  if(!s) throw new Error("Tu sesión expiró. Vuelve a entrar.");
+  if(!s) throw Object.assign(new Error("Tu sesión expiró. Vuelve a entrar."), { status: 401 });
   const r = await fetch(TP_ADMIN, {
     method: "POST",
     headers: { "Content-Type": "application/json", "Authorization": "Bearer " + s.access_token },
     body: JSON.stringify(body)
   });
   const j = await r.json().catch(() => ({}));
-  if(j.conectada === false || r.status === 404){ TP.conectada = false; TP.aviso = j.msg || ""; TP.usuario = j.usuario || ""; return { conectada: false }; }
-  if(!r.ok || j.ok === false) throw new Error(j.msg || ("Error " + r.status));
+  if(j.conectada === false || r.status === 404) return { conectada: false, msg: j.msg, usuario: j.usuario };
+  if(!r.ok || j.ok === false){
+    const err = new Error(j.msg || ("Error " + r.status));
+    err.status = r.status;
+    throw err;
+  }
   return j;
 }
 async function tpCargar(silencioso){
   const a = me();
   if(TP.cargando) return;
   if(!Cloud.enabled || !Cloud.client || !a || !a.live || !a.almaId){ TP.conectada = false; return; }
-  TP.cargando = true; TP.almaId = a.almaId;
+  if(TP.almaId !== a.almaId) tpOtraAlma(a.almaId);
+  TP.cargando = true;
   try{
     const j = await tpFn({ accion: "resumen", desde: new Date(Date.now() - 400 * 86400000).toISOString() });
-    if(j.conectada !== false){ TP.datos = j; TP.conectada = true; TP.error = ""; TP.hora = Date.now(); }
+    if(me()?.almaId !== a.almaId) return;
+    if(j.conectada !== false){
+      TP.datos = j; TP.conectada = true; TP.error = ""; TP.hora = Date.now();
+      tpAvisarCompras();
+      return true;
+    }else{
+      TP.conectada = false; TP.aviso = j.msg || ""; TP.usuario = j.usuario || "";
+      TP.datos = null; TP.open = null; TP.comprasVistas = null; TP.comprasNuevas = [];
+    }
   }catch(e){
+    if(me()?.almaId !== a.almaId) return;
     console.error("ANIMA · tienda propia", e);
     TP.error = e.message || String(e);
+    if(e.status === 401 || e.status === 403){
+      TP.datos = null; TP.open = null; TP.conectada = false; TP.aviso = TP.error;
+      TP.comprasVistas = null; TP.comprasNuevas = [];
+    }
     if(TP.conectada === undefined) TP.conectada = true;   // conectada, pero falló esta vez
     if(!silencioso) toast("Tienda: " + TP.error);
+  }finally{
+    TP.cargando = false;
+    tpRefrescar();
   }
-  TP.cargando = false;
-  tpRefrescar();
 }
 function tpRefrescar(){
   if(state.view !== "tienda") return;
@@ -113,9 +132,87 @@ function tpRefrescar(){
 function tpVigilar(){
   if(TP.timer) return;
   TP.timer = setInterval(() => {
-    if(state.view !== "tienda" || document.hidden){ clearInterval(TP.timer); TP.timer = null; return; }
+    if(state.view !== "tienda" || me()?.almaId !== TP.almaId){ clearInterval(TP.timer); TP.timer = null; return; }
     tpCargar(true);
   }, 60000);
+}
+
+/* ---------- avisos de compras confirmadas ---------- */
+function tpOtraAlma(almaId){
+  clearInterval(TP.timer);
+  Object.assign(TP, { almaId, datos: null, conectada: undefined, open: null, error: "", timer: null,
+    comprasVistas: null, comprasNuevas: [] });
+}
+
+function tpCompraConfirmada(p){
+  return p.numero && p.pagado_at && ["pagado", "despachado", "entregado"].includes(p.estado);
+}
+
+function tpAvisarCompras(){
+  const pagados = tpPedidos().filter(tpCompraConfirmada);
+  // Primera carga = referencia, nunca una ráfaga de avisos históricos.
+  if(!TP.comprasVistas){
+    TP.comprasVistas = new Set(pagados.map(p => p.numero));
+    return;
+  }
+  const nuevos = pagados.filter(p => !TP.comprasVistas.has(p.numero));
+  if(!nuevos.length) return;
+  for(const p of nuevos) TP.comprasVistas.add(p.numero);
+  nuevos.sort((a, b) => Date.parse(b.pagado_at) - Date.parse(a.pagado_at));
+  TP.comprasNuevas = [...nuevos.map(p => p.numero), ...TP.comprasNuevas].slice(0, 10);
+  if(state.view !== "tienda") return;
+
+  const titulo = nuevos.length === 1 ? "Nueva compra pagada" : "Nuevas compras pagadas";
+  toast(titulo + " · Tienda PEW1");
+  if(window.Notification?.permission !== "granted") return;
+  const alma = TP.almaId;
+  const avisar = () => {
+    if(!TP.conectada || me()?.almaId !== alma || state.view !== "tienda") return;
+    // Solo guardamos números de pedidos avisados (no datos de clientes).
+    // Web Locks serializa la deduplicación cuando hay varias pestañas.
+    const clave = "anima-tienda-compras-v1:" + alma;
+    let vistos = [];
+    try{ const guardados = JSON.parse(localStorage.getItem(clave)); if(Array.isArray(guardados)) vistos = guardados; }catch(e){}
+    const numero = nuevos.find(p => !vistos.includes(p.numero))?.numero;
+    if(!numero) return;
+    try{
+      const n = new Notification("Tienda PEW1 · " + titulo, {
+        body: "Abre ANIMA STUDIO para ver el pedido.",
+        tag: "anima-tienda-compra-" + numero
+      });
+      // No se abre desde datos antiguos: el clic vuelve a consultar tienda-admin.
+      n.onclick = async () => {
+        n.close();
+        if(me()?.almaId !== alma || state.view !== "tienda") return;
+        window.focus();
+        const verificado = await tpCargar(true);
+        if(verificado && me()?.almaId === alma && TP.conectada && !TP.error && tpPedidos().some(p => p.numero === numero)){
+          TP.open = numero; renderView();
+          requestAnimationFrame(() => document.querySelector(".tw-drawer")?.focus());
+        }
+      };
+      try{ localStorage.setItem(clave, JSON.stringify([...new Set([...nuevos.map(p => p.numero), ...vistos])].slice(0, 100))); }catch(e){}
+    }catch(e){ /* El aviso dentro de STUDIO funciona aunque el navegador no lo permita. */ }
+  };
+  if(navigator.locks?.request) navigator.locks.request("anima-tienda-aviso:" + alma, avisar).catch(() => {});
+  else avisar();
+}
+
+function tpAvisosComprasHTML(){
+  const permiso = window.Notification?.permission;
+  const boton = permiso === "default" ? '<button class="btn ghost sm" data-tpnotif>Activar avisos del navegador</button>' : "";
+  const estado = permiso === "granted" ? " · avisos del navegador activos" : permiso === "denied" ? " · habilita avisos en los permisos de este sitio" : "";
+  const nums = new Set(TP.comprasNuevas);
+  const compras = tpPedidos().filter(p => nums.has(p.numero) && tpCompraConfirmada(p)).sort((a, b) => Date.parse(b.pagado_at) - Date.parse(a.pagado_at));
+  const lista = compras.length ? `<ul class="tp2-atn">${compras.map(p => {
+    const productos = tpItems(p).map(i => (i.cantidad > 1 ? tpNum(i.cantidad) + "× " : "") + [i.titulo, i.variante_titulo].filter(Boolean).join(" · ")).join(", ") || "Ver productos en el pedido";
+    const c = tpCli(p), lugar = [c.comuna, c.region].filter(Boolean).join(", ") || "Ubicación no indicada";
+    return `<li><button class="tp2-atn-i" data-tppedido="${esc(p.numero)}"><span class="ad-st ad-on">Pagado</span>
+      <span class="tp2-atn-d"><b>${esc(productos)}</b><br><small>${esc(lugar)}</small></span><span class="tp2-atn-go" aria-hidden="true">›</span></button></li>`;
+  }).join("")}</ul>` : '<p class="muted ad-nota">Las compras nuevas aparecerán aquí cuando se confirme el pago.</p>';
+  return `<section class="card s12 tp2-atn-card" aria-label="Avisos de compra">
+    <div class="ad-h"><h3>Avisos de compra</h3>${boton}</div>
+    <p class="muted ad-nota">Mantén abierta Tienda web${esc(estado)}.</p><div aria-live="polite">${lista}</div></section>`;
 }
 
 /* ---------- cálculos ---------- */
@@ -330,7 +427,7 @@ function vTiendaWeb(a){ return vMiTienda(a); }
 
 function vMiTienda(a){
   if(!a.live || !Cloud.enabled) return `<div class="grid"><div class="card s12"><p class="muted">La tienda web necesita tu sesión en la nube de ANIMA.</p></div></div>`;
-  if(TP.almaId && TP.almaId !== a.almaId) Object.assign(TP, { datos: null, conectada: undefined, open: null, error: "" });
+  if(TP.almaId !== a.almaId) tpOtraAlma(a.almaId);
   if(TP.conectada === undefined){ setTimeout(() => tpCargar(), 0); return `<div class="grid"><div class="card s12 ld-cargando"><span class="ld-spin"></span>Cargando tu tienda…</div></div>`; }
   if(TP.conectada === false) return `<div class="grid ad tw"><div class="card s12"><div class="ld-empty"><b>${esc(TP.aviso || "Tu tienda propia todavía no está conectada a ANIMA.")}</b>
       <span>${TP.usuario ? `Para autorizar esta cuenta, el id es <code>${esc(TP.usuario)}</code> (ver docs/tienda-propia.md).` : "Cuando se conecte la tienda (ver docs/tienda-propia.md), aquí verás pedidos, pagos, stock y clientes en vivo."}</span>
@@ -391,6 +488,7 @@ function vMiTienda(a){
 
   return `<div class="grid ad tw tp tp2">
     <div class="card s12 tp2-top">${cabeza}${kpis}</div>
+    ${tpAvisosComprasHTML()}
     <div class="card s12 tp2-atn-card"><div class="ad-h"><h3>Pide atención</h3><small class="muted">${tpNum(atencion.length)} cosa${atencion.length === 1 ? "" : "s"}</small></div>${atn}</div>
     <div class="card s12 tp2-body">${tabs}<div class="tp2-panel ${TP.pestana === "resumen" || TP.pestana === "vivo" ? "tp2-sinpad" : ""}">${cuerpo}</div></div>
     ${TP.open ? tpCajonHTML(TP.open) : ""}
@@ -545,6 +643,12 @@ function tpVariante(id){ for(const p of tpProductos()) for(const v of p.tienda_v
 document.addEventListener("click", e => {
   if(state.view !== "tienda") return;
   const t = e.target;
+  if(t.closest("[data-tpnotif]")){
+    if(window.Notification?.permission === "default"){
+      try{ Notification.requestPermission().then(() => tpRefrescar()).catch(() => {}); }catch(e){}
+    }
+    return;
+  }
   if(t.closest("[data-tpsync]")){ tpCargar(); return; }
   if(t.closest("[data-tpreintentar]")){ TP.conectada = undefined; TP.aviso = ""; TP.usuario = ""; renderView(); return; }
   const tab = t.closest("[data-tptab]"); if(tab){ TP.pestana = tab.dataset.tptab; TP.buscar = ""; renderView(); return; }
