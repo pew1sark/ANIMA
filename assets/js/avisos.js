@@ -244,7 +244,9 @@ async function avBorrarRecordatorio(id){
 function avIrA(url){
   let q; try{ q = new URL(url, location.href).searchParams; }catch(e){ return; }
   const ir = q.get("ir"); if(!ir) return;
-  if(ir === "centro" && q.get("lead") && typeof leadIrA === "function"){
+  if(ir === "tienda" && /^PEW-[A-F0-9]{6}$/.test(q.get("pedido") || "") && typeof tpAbrirDesdeAviso === "function"){
+    tpAbrirDesdeAviso(q.get("pedido"));
+  } else if(ir === "centro" && q.get("lead") && typeof leadIrA === "function"){
     const id = q.get("lead"); go("centro");
     let n = 0; const esperar = () => { if(typeof leadById === "function" && leadById(id)) CC_open(id); else if(n++ < 40) setTimeout(esperar, 250); };
     esperar();

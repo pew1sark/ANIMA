@@ -164,44 +164,26 @@ function tpAvisarCompras(){
 
   const titulo = nuevos.length === 1 ? "Nueva compra pagada" : "Nuevas compras pagadas";
   toast(titulo + " · Tienda PEW1");
-  if(window.Notification?.permission !== "granted") return;
-  const alma = TP.almaId;
-  const avisar = () => {
-    if(!TP.conectada || me()?.almaId !== alma || state.view !== "tienda") return;
-    // Solo guardamos números de pedidos avisados (no datos de clientes).
-    // Web Locks serializa la deduplicación cuando hay varias pestañas.
-    const clave = "anima-tienda-compras-v1:" + alma;
-    let vistos = [];
-    try{ const guardados = JSON.parse(localStorage.getItem(clave)); if(Array.isArray(guardados)) vistos = guardados; }catch(e){}
-    const numero = nuevos.find(p => !vistos.includes(p.numero))?.numero;
-    if(!numero) return;
-    try{
-      const n = new Notification("Tienda PEW1 · " + titulo, {
-        body: "Abre ANIMA STUDIO para ver el pedido.",
-        tag: "anima-tienda-compra-" + numero
-      });
-      // No se abre desde datos antiguos: el clic vuelve a consultar tienda-admin.
-      n.onclick = async () => {
-        n.close();
-        if(me()?.almaId !== alma || state.view !== "tienda") return;
-        window.focus();
-        const verificado = await tpCargar(true);
-        if(verificado && me()?.almaId === alma && TP.conectada && !TP.error && tpPedidos().some(p => p.numero === numero)){
-          TP.open = numero; renderView();
-          requestAnimationFrame(() => document.querySelector(".tw-drawer")?.focus());
-        }
-      };
-      try{ localStorage.setItem(clave, JSON.stringify([...new Set([...nuevos.map(p => p.numero), ...vistos])].slice(0, 100))); }catch(e){}
-    }catch(e){ /* El aviso dentro de STUDIO funciona aunque el navegador no lo permita. */ }
-  };
-  if(navigator.locks?.request) navigator.locks.request("anima-tienda-aviso:" + alma, avisar).catch(() => {});
-  else avisar();
+}
+
+async function tpAbrirDesdeAviso(numero){
+  const alma = me()?.almaId;
+  if(!alma || !/^PEW-[A-F0-9]{6}$/.test(numero)) return;
+  TP.pestana = "pedidos";
+  go("tienda");
+  let verificado = await tpCargar(true);
+  for(let i=0; TP.cargando && i<40 && state.view === "tienda" && me()?.almaId === alma; i++){
+    await new Promise(r => setTimeout(r, 250));
+  }
+  if(!verificado && state.view === "tienda" && me()?.almaId === alma) verificado = await tpCargar(true);
+  if(!verificado || state.view !== "tienda" || me()?.almaId !== alma || TP.almaId !== alma || !TP.conectada || TP.error) return;
+  if(!tpPedidos().some(p => p.numero === numero)){ toast("No se encontró el pedido. Revisa la lista de pedidos."); return; }
+  TP.open = numero;
+  renderView();
+  requestAnimationFrame(() => document.querySelector(".tw-drawer")?.focus());
 }
 
 function tpAvisosComprasHTML(){
-  const permiso = window.Notification?.permission;
-  const boton = permiso === "default" ? '<button class="btn ghost sm" data-tpnotif>Activar avisos del navegador</button>' : "";
-  const estado = permiso === "granted" ? " · avisos del navegador activos" : permiso === "denied" ? " · habilita avisos en los permisos de este sitio" : "";
   const nums = new Set(TP.comprasNuevas);
   const compras = tpPedidos().filter(p => nums.has(p.numero) && tpCompraConfirmada(p)).sort((a, b) => Date.parse(b.pagado_at) - Date.parse(a.pagado_at));
   const lista = compras.length ? `<ul class="tp2-atn">${compras.map(p => {
@@ -211,8 +193,8 @@ function tpAvisosComprasHTML(){
       <span class="tp2-atn-d"><b>${esc(productos)}</b><br><small>${esc(lugar)}</small></span><span class="tp2-atn-go" aria-hidden="true">›</span></button></li>`;
   }).join("")}</ul>` : '<p class="muted ad-nota">Las compras nuevas aparecerán aquí cuando se confirme el pago.</p>';
   return `<section class="card s12 tp2-atn-card" aria-label="Avisos de compra">
-    <div class="ad-h"><h3>Avisos de compra</h3>${boton}</div>
-    <p class="muted ad-nota">Mantén abierta Tienda web${esc(estado)}.</p><div aria-live="polite">${lista}</div></section>`;
+    <div class="ad-h"><h3>Avisos de compra</h3><button class="btn ghost sm" data-avisosopen>Avisos del teléfono</button></div>
+    <p class="muted ad-nota">Activa los avisos de ANIMA en tu teléfono para recibirlos aunque cierres la tienda.</p><div aria-live="polite">${lista}</div></section>`;
 }
 
 /* ---------- cálculos ---------- */
@@ -643,12 +625,7 @@ function tpVariante(id){ for(const p of tpProductos()) for(const v of p.tienda_v
 document.addEventListener("click", e => {
   if(state.view !== "tienda") return;
   const t = e.target;
-  if(t.closest("[data-tpnotif]")){
-    if(window.Notification?.permission === "default"){
-      try{ Notification.requestPermission().then(() => tpRefrescar()).catch(() => {}); }catch(e){}
-    }
-    return;
-  }
+
   if(t.closest("[data-tpsync]")){ tpCargar(); return; }
   if(t.closest("[data-tpreintentar]")){ TP.conectada = undefined; TP.aviso = ""; TP.usuario = ""; renderView(); return; }
   const tab = t.closest("[data-tptab]"); if(tab){ TP.pestana = tab.dataset.tptab; TP.buscar = ""; renderView(); return; }
