@@ -2991,3 +2991,35 @@ body.dsh-map-noscroll .anima-page-transition,body.dsh-map-noscroll .anima-tab-tr
   .tv-what{grid-column:2/4;grid-row:2;font-size:12.5px;color:var(--muted)}
   .tv-map{height:300px}
 }
+
+/* Suscriptores PEW1: listado de lectura, con filtros cómodos al tacto. */
+.tp-sus{min-width:0}
+.tp-sus-cabeza{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:12px}
+.tp-sus-cabeza h3{margin:0 0 4px;font-size:16px;scroll-margin-top:112px}
+.tp-sus-cabeza p{margin:0;font-size:12.5px}
+.tp-sus-filtros{display:grid;grid-template-columns:repeat(auto-fit,minmax(116px,1fr));gap:8px;margin:0 0 12px}
+.tp-sus-filtro{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:8px 10px;min-height:44px;text-align:left;
+  border:1px solid var(--line);border-radius:11px;background:var(--card-solid);color:var(--text);font:inherit;font-size:12.5px;cursor:pointer}
+.tp-sus-filtro b{font-size:13.5px;font-variant-numeric:tabular-nums}
+.tp-sus-filtro.on{border-color:var(--tp2-acc);background:var(--tp2-soft);font-weight:700}
+.tp-sus-buscar{display:flex;gap:7px;margin:0 0 12px}
+.tp-sus-buscar input{min-width:0;flex:1;font-size:16px}
+.tp-sus-buscar .btn,.tp-sus-pag .btn{min-height:40px}
+.tp-sus-rango{font-size:12px;margin:0 0 7px}
+.tp-sus-tabla{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px}
+.tp-sus-tabla td,.tp-sus-tabla th{padding:10px 7px;text-align:left;vertical-align:middle;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.tp-sus-tabla th{color:var(--muted);font-size:11px;font-weight:700}
+.tp-sus-tabla th:first-child{width:43%}
+.tp-sus-tabla .ad-st{white-space:normal}
+.tp-sus-pag{display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:7px;margin-top:12px;font-size:12px}
+.tp-sus-pag span{margin-right:auto}
+@media(max-width:650px){
+  .tp-sus-filtros{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tp-sus-tabla,.tp-sus-tabla tbody{display:block}
+  .tp-sus-tabla thead{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip:rect(0,0,0,0)}
+  .tp-sus-tabla tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;border-bottom:1px solid var(--line);padding:10px 0}
+  .tp-sus-tabla td{display:block;border:0;padding:0;min-width:0;font-size:12px}
+  .tp-sus-tabla td:not(:first-child)::before{content:attr(data-label);display:block;color:var(--muted);font-size:10px;margin:0 0 3px}
+  .tp-sus-tabla .tp-sus-correo{grid-column:1/-1;font-size:14px}
+}
+@media(max-width:385px){.tp-sus-cabeza{flex-wrap:wrap}}
