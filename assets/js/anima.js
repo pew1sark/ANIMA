@@ -496,7 +496,7 @@ function screenKey(){ return [state.view, state.projOpen, state.vinOpen, state.a
    segundo. Se cargan después de mostrar la pantalla, en orden y una sola vez;
    si se abre una de esas pantallas antes, se pide la carga en ese momento. */
 const NEGOCIO_JS = ["assets/js/anuncios.js?v=v2-1","assets/js/marketing-machine.js?v=v2-1","assets/js/tiktok.js?v=v2-1",
-  "assets/js/tienda-propia.js?v=v2-1","assets/js/tienda-visitas.js?v=v2-1","assets/js/calendario.js?v=v2-1","assets/js/dashboard.js?v=v2-1"];
+  "assets/js/tienda-propia.js?v=v2-1-tr1","assets/js/tienda-visitas.js?v=v2-1","assets/js/tienda-ruta.js?v=v2-1-tr1","assets/js/calendario.js?v=v2-1","assets/js/dashboard.js?v=v2-1"];
 const NEGOCIO_VIEWS = ["taller","centro","anuncios","marketing","tiktok","tienda","agenda"];
 let _negocio=null;
 function negocioListo(){ return typeof vTaller==="function" && typeof vMiTienda==="function"; }
