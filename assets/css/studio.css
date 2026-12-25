@@ -3097,9 +3097,9 @@ body.dsh-map-noscroll .anima-page-transition,body.dsh-map-noscroll .anima-tab-tr
 .tr-x{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;border:1px solid var(--line);background:#fff;color:#333;cursor:pointer;font-size:12px;flex:none}
 .tr-x:hover{border-color:#111}
 .tr-x[disabled]{opacity:.3;cursor:not-allowed}
-.tr-ev{display:grid;grid-template-columns:90px minmax(0,2fr) minmax(0,1.1fr) minmax(0,1.6fr) auto 28px;gap:10px;align-items:end;padding:12px 0;border-top:1px solid var(--line)}
+.tr-ev{display:grid;grid-template-columns:84px minmax(0,2fr) minmax(0,1.1fr) minmax(0,1.6fr) 150px 28px;gap:10px;align-items:end;padding:12px 0;border-top:1px solid var(--line)}
 .tr-ev:first-of-type{border-top:0;padding-top:0}
-.tr-ev-linea{grid-template-columns:90px minmax(0,2fr) minmax(0,1fr) minmax(0,1.6fr) 28px}
+.tr-ev-linea{grid-template-columns:84px minmax(0,2fr) minmax(0,1fr) minmax(0,1.6fr) 28px}
 .tr-ev-foto{display:flex;align-items:center;gap:6px;min-height:38px}
 .tr-ev-foto img{width:48px;height:38px;object-fit:cover;border-radius:8px}
 .tr-ev-x{margin-bottom:5px}
