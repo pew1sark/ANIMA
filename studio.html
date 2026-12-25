@@ -18,13 +18,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Cormorant+Garamond:wght@300;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="assets/css/anima.css" />
-  <link rel="stylesheet" href="assets/css/studio.css?v=nucleo-v48-tr1" />
-  <link rel="stylesheet" href="assets/css/world-tree.css" />
+  <link rel="stylesheet" href="assets/css/studio.css?v=v2-1-tr1" />
   <link rel="stylesheet" href="assets/css/identity.css" />
+  <link rel="stylesheet" href="assets/css/hoy.css?v=v2-2" />
 </head>
 <body>
   <div class="app">
@@ -41,8 +39,7 @@
       <div style="padding:8px 6px;display:flex;flex-direction:column;gap:8px">
         <button class="btn sm" id="installBtn" hidden>⤓ Instalar ANIMA</button>
         <button class="btn gold sm" id="feedbackBtn">✦ Enviar feedback</button>
-        <button class="btn ghost sm" id="codiceBtn">❏ El Códice</button>
-        <small class="muted" style="padding:4px 6px;font-size:11px">ANIMA STUDIO · Beta cerrada</small>
+        <small class="muted" style="padding:4px 6px;font-size:11px">ANIMA STUDIO · 2027</small>
       </div>
     </aside>
 
@@ -54,6 +51,7 @@
         </button>
         <div id="topTitle"></div>
         <div class="spacer"></div>
+        <button class="topbar-ico" id="buscarBtn" type="button" data-buscar title="Buscar (Ctrl K)" aria-label="Buscar">⌕</button>
         <button class="topbar-ico" id="avisosBtn" type="button" hidden title="Avisos al teléfono" aria-label="Avisos al teléfono"></button>
         <button class="topbar-ico" id="discreetBtn" type="button" hidden aria-pressed="false" title="Ocultar montos" aria-label="Ocultar montos"></button>
         <div class="whisper-wrap" id="whisperWrap" hidden>
@@ -64,7 +62,6 @@
           <button class="btn secondary sm" id="authBtn">Entrar</button>
           <div class="alma-pop" id="almaPop"></div>
         </div>
-        <div class="lumbre-chip" id="lumbreOpen"><span class="dot"></span>LUMBRE</div>
       </div>
       <div class="view" id="view"></div>
     </main>
@@ -73,27 +70,6 @@
   <!-- BARRA INFERIOR (móvil) — cambiar de menú como en Instagram -->
   <nav class="botnav" id="botnav"></nav>
 
-  <!-- LUMBRE DRAWER -->
-  <div class="drawer-bg" id="drawerBg"></div>
-  <aside class="drawer" id="drawer">
-    <div class="head">
-      <span class="mark" style="background:radial-gradient(circle at 50% 40%,#fff7e1,#f0d89a)"><img src="assets/img/lumbre.svg" width="22" height="26" alt="" decoding="async" style="image-rendering:pixelated"></span>
-      <div style="flex:1"><b style="letter-spacing:-.02em">LUMBRE</b><br><small class="muted" id="lumbreSubtitle">Motor agente · 100% local por defecto</small></div>
-      <button class="btn ghost sm" id="lumbreClose">✕</button>
-    </div>
-    <div class="body" id="lumbreChat"></div>
-    <div class="foot">
-      <div id="lumbreAdminBar" style="display:none;margin-bottom:10px"></div>
-      <div class="modes" id="lumbreMode" style="margin-bottom:12px"></div>
-      <div class="lum-input">
-        <input id="lumbreInput" placeholder="Pregúntale a LUMBRE…" autocomplete="off" />
-        <button class="btn" id="lumbreSend">↑</button>
-      </div>
-    </div>
-  </aside>
-
-  <!-- LUMBRE compañera flotante -->
-  <button class="lumbre-fab" id="lumbreFab" title="LUMBRE"><img class="lumbre" src="assets/img/lumbre.svg" width="44" height="52" alt="LUMBRE" decoding="async" /></button>
 
   <!-- Tutorial guiado por LUMBRE -->
   <div class="tour" id="tour">
@@ -187,29 +163,6 @@
     </div>
   </div>
 
-  <!-- MODAL RITUAL DEL ECO -->
-  <div class="auth-modal" id="ritualModal">
-    <div class="auth-box">
-      <div class="auth-head">
-        <span class="mark" style="background:radial-gradient(circle at 50% 40%,#fff7e1,#f0d89a)"><img src="assets/img/lumbre.svg" width="20" height="24" alt="" loading="lazy" decoding="async" style="image-rendering:pixelated"></span>
-        <div style="flex:1"><b>Ritual del Eco</b><br><small class="muted">Vela encendida · una vez al día</small></div>
-        <button class="btn ghost sm" id="ritualClose">✕</button>
-      </div>
-      <p class="muted" style="font-size:13px;margin:2px 0 10px">Comparte tu Huella de la semana. Se publicará en el Muro de la comunidad y el Árbol resonará contigo.</p>
-      <div class="field"><label>¿Qué creaste esta semana?</label><textarea id="ritualBody" rows="4" placeholder="Una obra, un avance, una idea que tomó forma…"></textarea></div>
-      <div class="field"><label>Título (opcional)</label><input id="ritualTitle" placeholder="Dale un nombre a tu Huella"></div>
-      <div class="post-compose-foot" style="margin-bottom:12px">
-        <span class="attach-wrap">
-          <label class="attach-btn"><span class="attach-clip">📎</span> Adjuntar foto<input type="file" accept="image/*" hidden data-imgfield="1" data-imgfolder="huella" data-imgtarget="ritualImg" data-imgprev="prev_ritualImg" data-imgstatus="up_ritualImg"></label>
-          <span class="attach-prev" id="prev_ritualImg" hidden></span>
-          <input id="ritualImg" type="hidden" value="">
-          <small class="muted attach-hint" id="up_ritualImg"></small>
-        </span>
-      </div>
-      <button class="btn gold" id="ritualSend" style="width:100%">🜂 Encender la vela</button>
-      <div id="ritualMsg" class="muted" style="font-size:12.5px;margin-top:10px;min-height:16px"></div>
-    </div>
-  </div>
 
   <!-- MODAL PERFIL PÚBLICO -->
   <div class="auth-modal" id="publicModal">
@@ -254,64 +207,17 @@
     </div>
   </div>
 
-  <!-- MODAL CÓDICE — mini libro: glosario y conceptos del mundo ANIMA -->
-  <div class="auth-modal" id="codiceModal">
-    <div class="auth-box">
-      <div class="auth-head">
-        <span class="mark"><svg viewBox="0 0 100 100" fill="none"><path d="M28 72 L50 30 L72 72" stroke="#111" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        <div style="flex:1"><b>El Códice</b><br><small class="muted">Glosario y conceptos del mundo ANIMA.</small></div>
-        <button class="btn ghost sm" id="codiceClose">✕</button>
-      </div>
-      <p class="muted" style="font-size:12.5px;margin:2px 0 12px">Un pequeño libro vivo. Toca cualquier término para abrirlo. Aquí encontrarás el lenguaje de ANIMA, por si quieres entenderlo mejor.</p>
-      <div class="codice">
-        <details open><summary>¿Qué es ANIMA?</summary><p>Un mundo vivo para creadores. Aquí no hay usuarios: hay <b>Almas</b>. No mides seguidores ni likes, sino tu <b>Esencia</b> —la actividad que registras— y tu <b>Huella</b>. Organizas tu identidad, tu trabajo y tu trayectoria, y creces junto a otras Almas.</p></details>
-        <details><summary>Alma</summary><p>Tú, dentro de ANIMA. Tu identidad creativa: nombre, oficio, bio, portafolio y trayectoria. Cada Alma decide qué muestra al mundo y qué guarda en privado.</p></details>
-        <details><summary>Esencia</summary><p>La cuenta de lo que haces dentro de ANIMA STUDIO. Sube con cada acción (completar tu identidad, subir obras, crear proyectos, dejar Ecos, el Ritual) y refleja tu actividad acumulada. <b>No abre ni cierra ventanas</b>: eso lo decide tu plan.</p></details>
-        <details><summary>Huella</summary><p>Lo que dejas en el mundo: una obra publicada o una entrada en el Muro de la comunidad. Tus Huellas forman tu rastro creativo y hacen resonar el Árbol.</p></details>
-        <details><summary>Eco</summary><p>Una respuesta, un comentario en una Huella. Sustituye a los “me gusta”: en ANIMA las cosas resuenan, no se acumulan.</p></details>
-        <details><summary>Chispa</summary><p>El aprecio del mundo a una Huella. Puedes dar <b>una sola Chispa por Huella</b> en el muro. Las Chispas que recibes quedan en tu Alma.</p></details>
-        <details><summary>Vínculo · Constelación</summary><p><b>Vincular</b> es seguir a otra Alma. Si esa Alma te vincula de vuelta, nace una <b>Constelación</b>: una conexión mutua que aparece en tu mapa de Almas conectadas.</p></details>
-        <details><summary>Susurro</summary><p>Las notificaciones de tu Alma — solo lo importante. Te avisan cuando alguien se vincula, te da una Chispa o te envía una señal. Viven en la campana, junto a tu nombre.</p></details>
-        <details><summary>Señal</summary><p>Un mensaje privado de Alma a Alma. La envías desde la tarjeta pública de otra Alma; le llega como un Susurro.</p></details>
-        <details><summary>Crónica</summary><p>El registro vivo de ANIMA: lo que vamos integrando y mejorando. Vive en el Mundo, para que tu Alma sepa cómo crece el mundo.</p></details>
-        <details><summary>Umbral · Primer Despertar</summary><p>El rito de entrada a ANIMA. Se vive <b>una sola vez</b>: al cruzarlo, tu Alma nace y queda registrada. Después entras directo a tu HOME.</p></details>
-        <details><summary>Árbol de Almas</summary><p>El corazón del Mundo. Un organismo vivo que crece con la actividad de todas las Almas: cuantas más crean, más despierta el Árbol.</p></details>
-        <details><summary>Ritual del Eco</summary><p>Una ceremonia diaria: <b>una vez al día</b> compartes una Huella sobre lo que creaste esta semana. Enciende el Árbol y suma Esencia.</p></details>
-        <details><summary>Mundo · Constelación</summary><p>El mapa de las Almas que habitan ANIMA, por ubicación. Puedes visitar otras Almas y ver lo que decidieron hacer público: su portafolio y su resumen.</p></details>
-        <details><summary>Clan</summary><p>Una constelación pequeña de <b>2 a 8 Almas</b> que crean juntas, con <b>nombre, símbolo y descripción propios</b>. Comparten Plan de trabajo, Calendario, proyectos y memoria. Roles: <b>Admin</b> (representa al Clan, control total), <b>Líder</b> (segunda mano: tareas, calendario, proyectos) y <b>Alma</b> (miembro). Lo fundas tú o entras por invitación.</p></details>
-        <details><summary>Santuario</summary><p>No es una sección: es un <b>estado superior</b>. Una organización viva (<b>8+ Almas</b>) que reúne <b>varios Clanes</b> bajo un mismo techo, con vista general, eventos y su propio pulso del Árbol. Estructura: Santuario → Clanes → Almas.</p></details>
-        <details><summary>LUMBRE</summary><p>Tu chispa compañera: el motor agente de ANIMA. Aún <b>no despierta</b> — reunirá voz cuando el mundo tenga más Esencia. Pronto te ayudará con tu Raíz, tus proyectos y tu trayectoria.</p></details>
-        <details><summary>Raíz</summary><p>El sustento del Alma: tus ingresos, egresos y ganancia. Siempre privado. Es la base que sostiene tu trayectoria.</p></details>
-        <details><summary>Insignias</summary><p>Marcas que descubres al habitar ANIMA. No se anuncian: se encuentran.</p></details>
-      </div>
-    </div>
-  </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="assets/js/supabase.js?v=nucleo-v30"></script>
   <script src="assets/js/anima-state.js?v=nucleo-v12"></script>
   <script src="assets/js/seed.js?v=nucleo-v12"></script>
   <script src="assets/js/icons.js?v=nucleo-v26"></script>
-  <script src="assets/js/world-tree.js"></script>
-  <script src="assets/js/services/ai.service.js"></script>
-  <script src="assets/js/services/obsidian.service.js"></script>
-  <script src="assets/js/lumbre/lumbre.permissions.js"></script>
-  <script src="assets/js/lumbre/lumbre.context.js"></script>
-  <script src="assets/js/lumbre/lumbre.tools.js"></script>
-  <script src="assets/js/lumbre/lumbre.providers.js"></script>
-  <script src="assets/js/lumbre/lumbre.memory.js"></script>
-  <script src="assets/js/lumbre/lumbre.agent.js"></script>
   <script src="assets/js/centro-clientes.js?v=nucleo-v40"></script>
-  <script src="assets/js/anuncios.js?v=nucleo-v27"></script>
-  <script src="assets/js/marketing-machine.js?v=mm-v2"></script>
-  <script src="assets/js/tienda-propia.js?v=tp-v9"></script>
-  <script src="assets/js/tienda-visitas.js?v=tv-v2"></script>
-  <script src="assets/js/tienda-ruta.js?v=tr-v1"></script>
-  <script src="assets/js/tiktok.js?v=tt-v1"></script>
   <script src="assets/js/avisos.js?v=nucleo-v29"></script>
-  <script src="assets/js/calendario.js?v=nucleo-v27"></script>
-  <script src="assets/js/dashboard.js?v=nucleo-v40"></script>
-  <script src="assets/js/anima.js?v=nucleo-v38"></script>
-  <script>if(window.WorldTree) WorldTree.init();</script>
+  <script src="assets/js/hoy.js?v=v2-2"></script>
+  <script src="assets/js/anima.js?v=v2-2"></script>
+  <!-- Anuncios, TikTok, Marketing Machine, Tienda web, Calendario y Panorama
+       los carga anima.js (cargarNegocio) después de mostrar la pantalla. -->
 </body>
 </html>

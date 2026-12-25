@@ -17,7 +17,7 @@ function load(){
       ["following","followers","mySparkSet"].forEach(k=>{ if(s[k] && !(s[k] instanceof Set)) delete s[k]; });
       return s;
     } }catch(e){}
-  return { almas: JSON.parse(JSON.stringify(SEED_ALMAS)), currentId:"guest", view:"mialma", lumbreMode:"LOCAL", chat:[] };
+  return { almas: JSON.parse(JSON.stringify(SEED_ALMAS)), currentId:"guest", view:"hoy" };
 }
 function save(){ localStorage.setItem(STORAGE, JSON.stringify(state)); }
 function reset(){ if(confirm("¿Restaurar ANIMA a las 10 Almas fundadoras? Se borrarán tus cambios locales.")){ localStorage.removeItem(STORAGE); location.reload(); } }
@@ -221,134 +221,91 @@ function canAdminSantuario(){ if(isCreator && !state.viewAs) return true; return
    Todo lo demás vive DENTRO. Esto es un reordenamiento visual:
    ninguna vista, dato, plan ni política cambia — solo cómo se agrupan.
    =========================================================== */
-const NAV_TREE = [
-  // 1 · MI ALMA — la identidad (todo lo que era "Esencia" vive aquí dentro).
-  { type:"reino", key:"mialma", ico:"◆", ic:"alma", t:"Mi Alma", children:[
-      {v:"mialma",      ico:"◆",ic:"alma",t:"Núcleo"},
-      {v:"trayectoria", ico:"⤴",ic:"ruta",t:"Trayectoria"},
-      {v:"portafolio",  ico:"▦",ic:"huellas",t:"Portafolio"},
-      {v:"cronologia",  ico:"☷",ic:"tiempo",t:"Cronología"},
-      {v:"insignias",   ico:"✷",ic:"insignia",t:"Insignias"},
-      {v:"estadisticas",ico:"📊",ic:"grafico",t:"Estadísticas"},
-      {v:"visibilidad", ico:"👁",ic:"vista",t:"Visibilidad"},
-      {v:"memoria",     ico:"✦",ic:"memoria",t:"Memorias"},
-      {v:"biblioteca",  ico:"❏",ic:"archivo",t:"Biblioteca"}
-  ]},
-  // 2 · TALLER — lo que creo.
-  { type:"reino", key:"taller", ico:"₵", ic:"taller", t:"Taller", children:[
+/* ===========================================================
+   MENÚ (versión 2027): moradas con submenús.
+   -----------------------------------------------------------
+   El Taller es la matriz del trabajo: abre en su Pulso y ordena todo
+   en cuatro submenús (Pulso · Vínculos · Obra · Difusión). Mi Alma
+   guarda la identidad. Clan y Santuario aparecen solo con su plan.
+   Cada submenú es una fila de pestañas dentro de la pantalla.
+   =========================================================== */
+const MORADAS = [
+  { key:"taller", ico:"₵", ic:"taller", t:"Taller", grupos:[
+    { key:"pulso",    t:"Pulso",    ico:"✦", ic:"nucleo",  kids:[
+      {v:"hoy",        ico:"✦",ic:"nucleo",t:"Pulso"},
+      {v:"taller",     ico:"₵",ic:"taller",t:"Resumen"},
+      {v:"finanzas",   ico:"🌱",ic:"raiz",t:"Raíz"} ]},
+    { key:"vinculos", t:"Vínculos", ico:"✉", ic:"enlace",  kids:[
       {v:"centro",     ico:"✉",ic:"enlace",t:"Centro de clientes"},
-      {v:"anuncios",   ico:"◎",ic:"grafico",t:"Anuncios"},
-      {v:"marketing",  ico:"⚙",ic:"proceso",t:"Marketing Machine"},
-      {v:"tiktok",     ico:"♪",ic:"campana",t:"TikTok"},
-      {v:"tienda",     ico:"▤",ic:"panel",t:"Tienda web"},
+      {v:"clientes",   ico:"☺",ic:"constelacion",t:"Vínculos"} ]},
+    { key:"obra",     t:"Obra",     ico:"◷", ic:"proceso", kids:[
       {v:"proyectos",  ico:"◷",ic:"proceso",t:"Proyectos"},
       {v:"tareas",     ico:"✓",ic:"obra",t:"Tareas"},
-      {v:"clientes",   ico:"☺",ic:"constelacion",t:"Vínculos"},
       {v:"cotizador",  ico:"₵",ic:"documento",t:"Cotizador"},
-      {v:"finanzas",   ico:"🌱",ic:"raiz",t:"Raíz"},
-      {v:"agenda",     ico:"☰",ic:"agenda",t:"Calendario"}
+      {v:"agenda",     ico:"☰",ic:"agenda",t:"Calendario"} ]},
+    { key:"difusion", t:"Difusión", ico:"◎", ic:"grafico", kids:[
+      {v:"anuncios",   ico:"◎",ic:"grafico",t:"Anuncios"},
+      {v:"tiktok",     ico:"♪",ic:"campana",t:"TikTok"},
+      {v:"marketing",  ico:"⚙",ic:"proceso",t:"Marketing Machine"},
+      {v:"tienda",     ico:"▤",ic:"panel",t:"Tienda web"} ]}
   ]},
-  // 3 · CLAN — con quién creo (solo en planes Clan/Santuario; gating por planAllows).
-  { type:"reino", key:"clan", ico:"❂", ic:"constelacion", t:"Clan", children:[
+  { key:"mialma", ico:"◆", ic:"alma", t:"Mi Alma", grupos:[
+    { key:"alma", t:"Mi Alma", ico:"◆", ic:"alma", kids:[
+      {v:"mialma",     ico:"◆",ic:"alma",t:"Identidad"},
+      {v:"portafolio", ico:"▦",ic:"huellas",t:"Portafolio"},
+      {v:"trayectoria",ico:"⤴",ic:"ruta",t:"Trayectoria"},
+      {v:"miplan",     ico:"❖",ic:"forma",t:"Forma"} ]}
+  ]},
+  { key:"clan", ico:"❂", ic:"constelacion", t:"Clan", plan:"clanpanel", grupos:[
+    { key:"clan", t:"Clan", ico:"❂", ic:"constelacion", kids:[
       {v:"clanpanel",     ico:"⬡",ic:"panel",t:"Panel"},
       {v:"equipo",        ico:"▦",ic:"obra",t:"Plan de trabajo"},
       {v:"calendario",    ico:"☷",ic:"agenda",t:"Calendario"},
       {v:"proyectos_clan",ico:"◷",ic:"proceso",t:"Proyectos"},
-      {v:"recordatorios", ico:"⏰",ic:"susurro",t:"Recordatorios"}
+      {v:"recordatorios", ico:"⏰",ic:"susurro",t:"Recordatorios"} ]}
+  ]},
+  { key:"santuario", ico:"🜁", ic:"santuario", t:"Santuario", plan:"santuario", grupos:[
+    { key:"santuario", t:"Santuario", ico:"🜁", ic:"santuario", kids:null }   // sus pestañas dependen de si ya tiene uno
   ]}
-  // 4 · MUNDO y 5 · MI PLAN se construyen en renderNav (dependen de plan/consejo/creador).
 ];
+const GRUPOS = {}, VIEW_SECTION = {}, VIEW_MORADA = {};
+MORADAS.forEach(m=>m.grupos.forEach(g=>{ g.morada=m.key; GRUPOS[g.key]=g; (g.kids||[]).forEach(c=>{ VIEW_SECTION[c.v]=g.key; VIEW_MORADA[c.v]=m.key; }); }));
+SANT_VIEWS.forEach(v=>{ VIEW_SECTION[v]="santuario"; VIEW_MORADA[v]="santuario"; });
 /* El Centro de clientes lleva el contador de solicitudes nuevas (centro-clientes.js). */
-function navBadge(v){ return (v==="centro" && typeof leadsBadge==="function") ? leadsBadge() : ""; }
+function navBadge(v){ if(v==="centro" && typeof leadsBadge==="function") return leadsBadge(); if(v==="hoy" && typeof hoyBadge==="function") return hoyBadge(); return ""; }
 function navItem(n, sub){ return `<div class="nav-item ${sub?'sub':''} ${state.view===n.v?'active':''}" data-view="${n.v}"><span class="ico">${ANIMA_ICON(n.ic, n.ico)}</span>${n.t}${navBadge(n.v)}</div>`; }
-/* Los reinos arrancan ABIERTOS: el menú está descubierto al entrar. El Alma
-   puede colapsarlos si quiere (se recuerda su preferencia por reino). */
+/* ¿A qué submenú (sección) y a qué morada pertenece una vista? */
+function sectionOfView(v){ return VIEW_SECTION[v] || null; }
+function moradaOfView(v){ return VIEW_MORADA[v] || null; }
+const SECTION_DEFAULT={pulso:"hoy",vinculos:"centro",obra:"proyectos",difusion:"anuncios",alma:"mialma",clan:"clanpanel",santuario:"santuario"};
+/* Portada de cada submenú: su primera pestaña visible (Personalizar puede ocultar alguna). */
+function sectionDefault(key){ const k=moradaKids(key); return (k[0]&&k[0].v) || SECTION_DEFAULT[key]; }
+/* Moradas visibles para esta sesión, en orden. */
+function moradasVisibles(){ return MORADAS.filter(m=>!m.plan || planAllows(m.plan)); }
+/* Submenús visibles, en orden (los usa el buscador). */
+function navSections(){ const out=[]; moradasVisibles().forEach(m=>m.grupos.forEach(g=>out.push(g.key))); return out; }
+function navMeta(key){ return GRUPOS[key]; }
+/* Número junto a un submenú: solicitudes nuevas en Vínculos, urgentes en Pulso. */
+function sectionBadge(key){
+  if(key==="vinculos") return navBadge("centro");
+  if(key==="pulso") return navBadge("hoy");
+  return "";
+}
+/* Moradas desplegables: arrancan abiertas y recuerdan si el Alma las cierra. */
 function reinoOpen(key){ if(!state.navOpen) state.navOpen={}; return state.navOpen[key]!==false; }
 function toggleReino(key){ if(!state.navOpen) state.navOpen={}; state.navOpen[key]=!reinoOpen(key); save(); renderNav(); }
-/* Reino colapsable genérico (lo usan Mi Alma, Taller, Clan y Mundo). */
-function navReino(key, ico, ic, t, kids){
-  if(!kids.length) return "";
-  const activeInside=kids.some(c=>c.v===state.view);
-  const open=reinoOpen(key)||activeInside;
-  return `<div class="nav-group ${open?'open':''} ${activeInside?'has-active':''}" data-reino="${key}">
-      <span class="ico">${ANIMA_ICON(ic, ico)}</span><span class="rt">${t}</span><span class="caret">⌄</span></div>`
-    + `<div class="nav-sub ${open?'open':''}"><div class="nav-sub-inner">${kids.map(c=>navItem(c,true)).join("")}</div></div>`;
-}
-/* ===========================================================
-   PRIMERA LLEGADA PROGRESIVA (Alpha)
-   El menú no aparece de golpe: el Alma descubre ANIMA de a poco.
-   Cada morada se revela al avanzar (botón "Descubrir") y se explica
-   qué abre. Persistente por Alma (local).
-   El Creador ve todo. No oculta nunca la vista activa.
-   =========================================================== */
-const SECTION_REVEAL = {
-  mialma: "Mi Alma se ha revelado — tu identidad: Resumen, Senda, Trayectoria, Portafolio, Cronología e Insignias.",
-  taller: "El Taller se ha revelado — donde creas: Proyectos, Vínculos y Agenda, todo interconectado.",
-  clan:   "El Clan se ha revelado — crear junto a otras Almas (2 a 8).",
-  mundo:  "El Mundo se ha revelado — la Constelación de Almas, el Árbol vivo y los Ecos.",
-  miplan: "Mi Plan se ha revelado — cómo habitas ANIMA: Alma, Clan o Santuario."
-};
-const SECTION_TITLE = { mialma:"Mi Alma", taller:"el Taller", clan:"el Clan", mundo:"el Mundo", miplan:"Mi Plan" };
-function revealKey(){ return "anima_reveal_"+(me().almaId||me().id||"guest"); }
-function storedReveal(){ const n=parseInt(localStorage.getItem(revealKey()),10); return isNaN(n)?0:n; }
-function setStoredReveal(n){ try{ localStorage.setItem(revealKey(), String(n)); }catch(e){} }
-/* ¿A qué morada pertenece una vista? (para no ocultar la activa) */
-function sectionOfView(v){
-  // Mi Plan vive DENTRO de Mi Alma. Clan y Santuario son moradas propias del menú,
-  // visibles SOLO si el Alma tiene acceso a esa Forma. No viven dentro de Mundo.
-  if(["mialma","trayectoria","portafolio","cronologia","insignias","estadisticas","visibilidad","memoria","biblioteca","miplan"].includes(v)) return "mialma";
-  if(["taller","centro","anuncios","marketing","tiktok","tienda","proyectos","tareas","clientes","cotizador","finanzas","agenda"].includes(v)) return "taller";
-  if(["clanpanel","equipo","calendario","proyectos_clan","recordatorios"].includes(v)) return "clan";
-  if(SANT_VIEWS.includes(v)) return "santuario";
-  if(["mundo","comunidad","consejo","cronica","world_wandering_traces"].includes(v)) return "mundo";
-  return null;
-}
-/* MUNDO — próxima apertura. La morada sigue en el menú (para que se sepa que
-   viene), pero lo que se abre es el aviso, no el Árbol ni el Muro. Solo el
-   Creador lo ve por dentro, y nunca mientras previsualiza un plan: así prueba
-   lo mismo que ve un Alma nueva. Para abrirlo a todos, esta línea devuelve true. */
-function mundoAbierto(){ return isCreator && !state.viewAs; }
-const PRONTO_TAG = `<span class="pronto-tag">Pronto</span>`;
-/* Ítem de morada en la barra: navega a su vista por defecto y se marca activo
-   cuando estás en cualquiera de sus pestañas. */
-function navSectionItem(id, ico, ic, t, defView){
-  const active = sectionOfView(state.view)===id;
-  const tag = (id==="mundo" && !mundoAbierto()) ? PRONTO_TAG : "";
-  return `<div class="nav-item ${active?'active':''}" data-view="${defView}"><span class="ico">${ANIMA_ICON(ic, ico)}</span>${t}${tag}</div>`;
-}
-/* Solo 3 moradas en la barra. Todo lo demás vive en pestañas del dashboard:
-   Mi Plan dentro de Mi Alma · Clan dentro de Mundo. */
-function buildSections(cfg){
-  return [
-    { id:"mialma", html:navSectionItem("mialma","◆","alma","Mi Alma","mialma") },
-    { id:"taller", html:navSectionItem("taller","₵","taller","Taller","taller") },
-    { id:"mundo",  html:navSectionItem("mundo","❂","nucleo","Mundo","mundo") }
-  ];
+function navMorada(m){
+  const grupos=m.grupos.map(g=>({ g, kids:moradaKids(g.key) })).filter(x=>x.kids.length);
+  if(!grupos.length) return "";
+  const activa=moradaOfView(state.view)===m.key, open=reinoOpen(m.key)||activa;
+  const dentro=grupos.map(({g,kids})=>(grupos.length>1?`<div class="nav-sublabel"><span>${ANIMA_ICON(g.ic,g.ico)}</span>${esc(g.t)}${sectionBadge(g.key)&&!open?sectionBadge(g.key):""}</div>`:"")+kids.map(c=>navItem(c,true)).join("")).join("");
+  return `<div class="nav-group ${open?'open':''} ${activa?'has-active':''}" data-reino="${m.key}" role="button" tabindex="0" aria-expanded="${open}">
+      <span class="ico">${ANIMA_ICON(m.ic, m.ico)}</span><span class="rt">${m.t}</span><span class="caret">⌄</span></div>`
+    + `<div class="nav-sub ${open?'open':''}"><div class="nav-sub-inner">${dentro}</div></div>`;
 }
 function renderNav(){
-  const cfg=getCfg(me());
-  const built=buildSections(cfg);
-  // Las moradas base (Mi Alma · Taller · Mundo) están SIEMPRE accesibles en la
-  // barra lateral, igual que en la barra inferior móvil. Así el Mundo nunca
-  // queda fuera de alcance en escritorio (la afordancia "Descubrir" ya no oculta
-  // el acceso; el descubrimiento vive en el tutorial y en la llegada al mundo).
-  let stage = built.length;
-  // Nunca ocultes la morada que el Alma está viendo ahora.
-  const curSec=sectionOfView(state.view);
-  if(curSec){ const ci=built.findIndex(s=>s.id===curSec); if(ci>=0) stage=Math.max(stage, ci+1); }
-  stage=Math.min(stage, built.length);
-  let h = built.slice(0,stage).map(s=>s.html).join("");
-  // Afordancia: descubrir la siguiente morada (progresivo, a tu ritmo).
-  const next = built[stage];
-  if(next){
-    h += `<button class="nav-reveal" data-reveal title="${esc(SECTION_REVEAL[next.id]||"")}">✦ Descubrir ${esc(SECTION_TITLE[next.id]||"")} →</button>`;
-  }
-  // Clan y Santuario: moradas del menú que SOLO aparecen si el Alma ya habita
-  // esa Forma (fundó/se unió a un Clan, o tiene Santuario). Fundar requiere
-  // tener Alma viva (ver canFound); el Creador puede asignarla.
-  // No se ocultan por la llegada progresiva: si hay acceso, están en el menú.
-  if(planAllows("clanpanel")) h += navSectionItem("clan","❂","constelacion","Clan","clanpanel");
-  if(planAllows("santuario")) h += navSectionItem("santuario","🜁","santuario","Santuario","santuario");
+  let h = `<button type="button" class="nav-search" data-buscar title="Buscar (Ctrl+K)"><span class="ico">${ANIMA_ICON("vista","⌕")}</span>Buscar<kbd>Ctrl K</kbd></button>`;
+  h += moradasVisibles().map(navMorada).join("");
   // El bloque Creador se oculta mientras se previsualiza un plan (vista fiel).
   if(isCreator && !state.viewAs){
     h+=`<div class="nav-label">Creador</div>`
@@ -356,39 +313,19 @@ function renderNav(){
       +navItem({v:"config",ico:"⚙",ic:"config",t:"Personalizar"});
   }
   document.getElementById("nav").innerHTML=h;
-  renderBottomNav(stage);
+  renderBottomNav();
 }
 /* ===========================================================
-   BARRA INFERIOR (móvil) — estilo Instagram.
-   Solo cambia de menú principal; las sub-secciones siguen viviendo
-   dentro como pestañas (morada-tabs). Respeta la llegada progresiva
-   (las mismas moradas reveladas que la barra lateral) y el plan.
+   BARRA INFERIOR (móvil): los submenús del Taller y Mi Alma.
+   Clan y Santuario viven en el menú de tu Alma (arriba) y en el buscador.
    =========================================================== */
-function renderBottomNav(stage){
+const BOTNAV = ["pulso","vinculos","obra","difusion","alma"];
+function renderBottomNav(){
   const bn=document.getElementById("botnav"); if(!bn) return;
-  // La barra inferior es el conmutador principal en móvil: muestra siempre las
-  // moradas base. (El descubrimiento progresivo es una guía de la barra lateral.)
   const cur=sectionOfView(state.view);
-  const core=[
-    {id:"mialma",ic:"alma",ico:"◆",t:"Mi Alma",v:"mialma"},
-    {id:"taller",ic:"taller",ico:"₵",t:"Taller",v:"taller"},
-    {id:"mundo", ic:"nucleo",ico:"❂",t:"Mundo", v:"mundo"}
-  ];
-  let items=core.map(s=>`<button type="button" class="botnav-item ${cur===s.id?'on':''}" data-view="${s.v}"><span class="bi">${ANIMA_ICON(s.ic,s.ico)}</span><span class="bl">${esc(s.t)}</span>${(s.id==="mundo"&&!mundoAbierto())?'<span class="pronto-dot" aria-label="Próxima apertura"></span>':''}</button>`);
-  if(planAllows("clanpanel")) items.push(`<button type="button" class="botnav-item ${cur==='clan'?'on':''}" data-view="clanpanel"><span class="bi">${ANIMA_ICON('constelacion','❂')}</span><span class="bl">Clan</span></button>`);
-  if(planAllows("santuario")) items.push(`<button type="button" class="botnav-item ${cur==='santuario'?'on':''}" data-view="santuario"><span class="bi">${ANIMA_ICON('santuario','🜁')}</span><span class="bl">Santuario</span></button>`);
-  items.push(`<button type="button" class="botnav-item botnav-lumbre" id="botLumbre"><span class="bi"><img src="assets/img/lumbre.svg" width="22" height="24" alt=""></span><span class="bl">LUMBRE</span></button>`);
-  bn.innerHTML=items.join("");
-}
-/* Revela la siguiente morada, la explica y la marca. */
-function revealNext(){
-  const built=buildSections(getCfg(me()));
-  const cur=Math.max(1, storedReveal());
-  const target=Math.min(built.length, cur+1);
-  setStoredReveal(target);
-  renderNav();
-  const revealed=built[target-1];
-  if(revealed && SECTION_REVEAL[revealed.id]) animaToast(SECTION_REVEAL[revealed.id]);
+  bn.innerHTML=BOTNAV.map(k=>{ const m=navMeta(k);
+    return `<button type="button" class="botnav-item ${cur===k?'on':''}" data-view="${sectionDefault(k)}"><span class="bi">${ANIMA_ICON(m.ic,m.ico)}</span><span class="bl">${esc(m.t)}</span>${sectionBadge(k)?'<span class="pronto-dot" aria-hidden="true"></span>':''}</button>`;
+  }).join("");
 }
 /* Aviso sereno (no intrusivo) — mensajes del mundo, nunca "+XP". */
 function animaToast(msg){
@@ -406,6 +343,7 @@ function renderWho(){
 
 /* ---------- Topbar ---------- */
 const TITLES = {
+  hoy:["Pulso del Taller","El latido de tu trabajo: lo que pide atención, el flujo de tus obras y los rituales que trabajan solos."],
   mialma:["Mi Alma","Tu espacio privado: identidad, actividad y pulso de hoy."],
   trayectoria:["Trayectoria","La historia de tu Alma, hito a hito."],
   portafolio:["Portafolio","Las obras que te representan."],
@@ -448,7 +386,7 @@ const TITLES = {
   cronica:["Crónica de ANIMA","Lo que vamos integrando y mejorando — para que tu Alma esté al tanto."],
   santuario:["Santuario","La organización completa de ANIMA."]
 };
-function renderTop(){ const [t,s]=(sectionOfView(state.view)==="mundo" && !mundoAbierto()) ? ["Mundo","Próxima apertura."] : (TITLES[state.view]||["ANIMA",""]); document.getElementById("topTitle").innerHTML=`<h1>${t}</h1><div class="sub">${s}</div>`; renderDiscreetBtn(); if(typeof avPintarBoton==="function") avPintarBoton(); }
+function renderTop(){ const [t,s]=TITLES[state.view]||["ANIMA",""]; document.getElementById("topTitle").innerHTML=`<h1>${t}</h1><div class="sub">${s}</div>`; renderDiscreetBtn(); if(typeof avPintarBoton==="function") avPintarBoton(); }
 /* Ocultar montos — vive arriba, a mano en todas las pantallas (antes estaba
    solo en la cabecera de Mi Alma, con un mono 🙈 por icono). El icono dice lo
    que hace el botón: ojo tachado para ocultar, ojo abierto para volver a ver. */
@@ -468,24 +406,10 @@ function toggleDiscreet(){
   animaToast(ANIMA_DISCREET?"Montos ocultos en pantalla.":"Montos visibles de nuevo.");
 }
 
-/* ---------- Mapamundi de Almas ---------- */
-function hashStr(s){ s=String(s||""); let h=0; for(let i=0;i<s.length;i++){ h=(h*31+s.charCodeAt(i))>>>0; } return h; }
 function postDate(iso){ if(!iso) return ""; const d=new Date(iso); if(isNaN(d)) return ""; const days=(Date.now()-d.getTime())/86400000;
   return days<7 ? timeAgo(iso) : d.toLocaleDateString("es-CL",{day:"numeric",month:"short",year:"numeric"}); }
 function timeAgo(iso){ if(!iso) return ""; const d=(Date.now()-new Date(iso).getTime())/1000;
   if(isNaN(d)) return ""; if(d<60) return "ahora"; if(d<3600) return Math.floor(d/60)+" min"; if(d<86400) return Math.floor(d/3600)+" h"; return Math.floor(d/86400)+" d"; }
-const WORLD_IMG="https://upload.wikimedia.org/wikipedia/commons/8/83/Equirectangular_projection_SW.jpg";
-const CITY_COORDS={ "santiago":[-33.45,-70.66],"valparaiso":[-33.05,-71.62],"concepcion":[-36.83,-73.05],
-  "buenos aires":[-34.6,-58.38],"cordoba":[-31.42,-64.18],"medellin":[6.24,-75.57],"bogota":[4.71,-74.07],
-  "ciudad de mexico":[19.43,-99.13],"guadalajara":[20.67,-103.35],"lima":[-12.04,-77.04],"madrid":[40.42,-3.70],
-  "barcelona":[41.39,2.16],"new york":[40.71,-74.0],"nueva york":[40.71,-74.0],"los angeles":[34.05,-118.24],
-  "miami":[25.76,-80.19],"san francisco":[37.77,-122.42],"chicago":[41.88,-87.63],"houston":[29.76,-95.37] };
-const COUNTRY_COORDS={ "chile":[-35,-71],"argentina":[-38,-63],"colombia":[4,-73],"mexico":[23,-102],
-  "peru":[-10,-76],"espana":[40,-4],"spain":[40,-4],"usa":[39,-98],"brasil":[-10,-52],"brazil":[-10,-52],
-  "ecuador":[-1.5,-78],"uruguay":[-33,-56],"venezuela":[7,-66],"bolivia":[-17,-65],"paraguay":[-23,-58],
-  "guatemala":[15.5,-90],"costa rica":[10,-84],"panama":[9,-80],"republica dominicana":[19,-70.5],
-  "puerto rico":[18.2,-66.5],"francia":[46,2],"france":[46,2],"alemania":[51,10],"italia":[42.8,12.8],
-  "reino unido":[54,-2],"canada":[56,-106],"portugal":[39.5,-8] };
 const deburr=s=>(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[\u{1F1E6}-\u{1F1FF}]/gu,"").replace(/[.\-]/g," ").replace(/\s+/g," ").trim().toLowerCase();
 /* Normaliza el pa\u00eds de un Alma a una forma can\u00f3nica (nombre + bandera) para que
    el conteo y el mapa agrupen bien las variantes ("EE.UU.", "USA", "United States"). */
@@ -521,43 +445,6 @@ function canonCountry(raw){
   return { key:d, name:String(raw).normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[\u{1F1E6}-\u{1F1FF}]/gu,"").trim()||String(raw).trim(), flag:"\ud83c\udf0d" };
 }
 function countryLabel(raw){ const c=canonCountry(raw); return c?`${c.flag} ${c.name}`:""; }
-function almaLatLng(m){ const c=deburr(m.city); if(CITY_COORDS[c]) return CITY_COORDS[c];
-  const cc=canonCountry(m.country); if(cc && COUNTRY_COORDS[cc.key]) return COUNTRY_COORDS[cc.key];
-  const co=deburr(m.country); if(COUNTRY_COORDS[co]) return COUNTRY_COORDS[co]; return [15,-20]; }
-/* El mapa de Almas (puntos sobre el planeta). Compartido por el dashboard
-   y por el Árbol de Almas de la ventana de Comunidad. */
-function soulMapWorld(sz){
-  const list=roster();
-  const recent=[...list].sort((a,b)=>new Date(b.created_at||0).getTime()-new Date(a.created_at||0).getTime()).slice(0,5);
-  const nodes=list.map(m=>{
-    const [lat,lng]=almaLatLng(m); const j=hashStr(m.id||m.name);
-    const x=Math.max(2,Math.min(98,(lng+180)/360*100+((j%14)-7)*0.18));
-    const y=Math.max(4,Math.min(96,(90-lat)/180*100+(((j>>4)%12)-6)*0.18));
-    const isNew=liveMode()&&recent.indexOf(m)>-1;
-    const act=(liveMode()&&!m.live)?`data-pub="${m.id}"`:`data-alma="${m.id}"`;
-    return `<button class="wn ${isNew?'new':''}" ${act} style="left:${x}%;top:${y}%;--c:${m.color}" title="${esc(m.name)}${(m.city||m.country)?" · "+esc(m.city||m.country):""}">${initials(m.name)}</button>`;
-  }).join("");
-  return `<div class="worldmap ${sz}"><img src="${WORLD_IMG}" alt="" loading="lazy" decoding="async" onerror="this.style.display='none'">${nodes}</div>`;
-}
-function constelacionHTML(){
-  const list=roster();
-  const recent=[...list].sort((a,b)=>new Date(b.created_at||0).getTime()-new Date(a.created_at||0).getTime()).slice(0,5);
-  const chips=recent.map(m=>`<span class="chip"><b style="color:${m.color}">●</b> ${esc(m.name)} · ${esc(deburr(m.city)?m.city:m.country||"")} ${m.created_at?"· "+timeAgo(m.created_at):""}</span>`).join("");
-  const sz=getCfg(me()).mapSize||"md";
-  return `<div class="card s12 map-card">
-    <div class="map-bar">
-      <span class="pixel-font" style="font-size:11px;color:#e9d9a8">⌖ MAPA DE ALMAS</span>
-      <span class="pill ${liveMode()?'gold':''}" style="margin-left:6px">${liveMode()?'🜂 '+list.length:'Demo · '+list.length}</span>
-      <div class="spacer" style="flex:1"></div>
-      <div class="map-sizes">${["sm","md","lg"].map(s=>`<button class="msz ${sz===s?'on':''}" data-mapsize="${s}">${s.toUpperCase()}</button>`).join("")}</div>
-    </div>
-    ${soulMapWorld(sz)}
-    <div style="display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap">
-      <small class="pixel-font" style="font-size:8px;color:#7b5920">ENTRANDO AL MUNDO</small>
-      ${chips}
-    </div>
-  </div>`;
-}
 function setMapSize(s){ const a=me(); const c=getCfg(a); c.mapSize=s; setCfg(a,c); renderAll(); }
 
 /* ---------- Acciones de ítem (editar/eliminar) ---------- */
@@ -572,26 +459,14 @@ function acts(kind,i){ return `<span class="acts"><button class="ia" data-edit="
 /* Sub-pestañas de una morada (con icono), filtradas por plan/módulos. */
 function moradaKids(sec){
   const cfg=getCfg(me()); let kids=[];
-  if(sec==="mialma"){ kids=NAV_TREE[0].children.slice(); kids.push({v:"miplan",t:"Forma",ico:"❖",ic:"forma"}); }   // Mi Plan plegado aquí
-  else if(sec==="taller"){ kids=[{v:"taller",t:"Resumen",ico:"₵",ic:"taller"}].concat(NAV_TREE[1].children.slice()); }
-  else if(sec==="mundo"){
-    if(!mundoAbierto()) return [];                                                                // próxima apertura: sin pestañas
-    kids.push({v:"mundo",t:"Resumen",ico:"❂",ic:"nucleo"});
-    if(planAllows("comunidad")) kids.push({v:"comunidad",t:"Muro",ico:"❂",ic:"constelacion"});
-    kids.push({v:"world_wandering_traces",t:"Huellas Errantes",ico:"✦",ic:"huellas"});
-    kids.push({v:"cronica",t:"Crónica",ico:"✦",ic:"susurro"});
-    if(me().council||(isCreator&&!state.viewAs)) kids.push({v:"consejo",t:"Consejo",ico:"⚖",ic:"panel"});
-  }
-  else if(sec==="clan"){ kids=NAV_TREE[2].children.slice(); }                                    // Panel · Plan de trabajo · Calendario · Proyectos · Recordatorios
-  else if(sec==="santuario"){
+  if(sec==="santuario"){
     kids.push({v:"santuario",t:"Fogón",ico:"🜁",ic:"santuario"});
     if(me().santuario){ kids.push({v:"sant_almas",t:"Almas",ico:"☺",ic:"constelacion"},{v:"sant_tareas",t:"Tareas",ico:"▦",ic:"obra"},{v:"sant_proyectos",t:"Proyectos",ico:"◷",ic:"proceso"},{v:"sant_cal",t:"Calendario",ico:"☷",ic:"agenda"},{v:"sant_informes",t:"Informes",ico:"📄",ic:"documento"}); }
-  }
+  } else if(GRUPOS[sec]) kids=GRUPOS[sec].kids.slice();
   return kids.filter(c=>planAllows(c.v) && cfg.modules[c.v]!==false);
 }
-const MORADA_LABEL={mialma:"Mi Alma",taller:"Taller",mundo:"Mundo",clan:"Clan",santuario:"Santuario"};
-/* Vista de portada (landing) de cada morada: ahí se muestra el resumen-hub. */
-const SECTION_DEFAULT={mialma:"mialma",taller:"taller",mundo:"mundo",clan:"clanpanel",santuario:"santuario"};
+/* Rótulo de la fila de pestañas: la morada y su submenú ("Taller · Obra"). */
+const MORADA_LABEL={pulso:"Taller · Pulso",vinculos:"Taller · Vínculos",obra:"Taller · Obra",difusion:"Taller · Difusión",alma:"Mi Alma",clan:"Clan",santuario:"Santuario"};
 function moradaTabs(view){
   const sec=sectionOfView(view); if(!sec) return "";
   const kids=moradaKids(sec);
@@ -616,42 +491,61 @@ function centerActiveTab(){
    animar: antes cada toque hacía parpadear la vista entera. */
 function animaWrap(html, animate){ return `<div class="${animate===false?'anima-page':'anima-page anima-page-transition'}">${html}</div>`; }
 function screenKey(){ return [state.view, state.projOpen, state.vinOpen, state.almaTab, state.cotMode, state.pfEdit].join("|"); }
+/* Los paneles de negocio (Anuncios, TikTok, Marketing Machine, Tienda web,
+   Calendario y Panorama) son ~330 KB que casi nunca se usan en el primer
+   segundo. Se cargan después de mostrar la pantalla, en orden y una sola vez;
+   si se abre una de esas pantallas antes, se pide la carga en ese momento. */
+const NEGOCIO_JS = ["assets/js/anuncios.js?v=v2-1","assets/js/marketing-machine.js?v=v2-1","assets/js/tiktok.js?v=v2-1",
+  "assets/js/tienda-propia.js?v=v2-1-tr1","assets/js/tienda-visitas.js?v=v2-1","assets/js/tienda-ruta.js?v=v2-1-tr1","assets/js/calendario.js?v=v2-1","assets/js/dashboard.js?v=v2-1"];
+const NEGOCIO_VIEWS = ["taller","centro","anuncios","marketing","tiktok","tienda","agenda"];
+let _negocio=null;
+function negocioListo(){ return typeof vTaller==="function" && typeof vMiTienda==="function"; }
+function cargarNegocio(){
+  if(_negocio) return _negocio;
+  _negocio=new Promise(res=>{
+    let faltan=NEGOCIO_JS.length;
+    NEGOCIO_JS.forEach(src=>{ const s=document.createElement("script"); s.src=src; s.async=false;
+      s.onload=s.onerror=()=>{ if(--faltan===0) res(); }; document.body.appendChild(s); });
+  }).then(()=>{ if(NEGOCIO_VIEWS.includes(state.view) || state.view==="hoy") renderView(); });
+  return _negocio;
+}
+function vCargando(){ cargarNegocio(); return `<div class="grid"><div class="card s12 ld-cargando"><span class="ld-spin"></span>Abriendo…</div></div>`; }
+/* Vistas que ya no existen (Mundo, LUMBRE y pestañas viejas de Mi Alma):
+   quien las tenía guardadas vuelve a una que sí existe. */
+const VISTAS_RETIRADAS = { mundo:"hoy", comunidad:"hoy", world_wandering_traces:"hoy", cronica:"hoy", consejo:"hoy",
+  cronologia:"trayectoria", insignias:"mialma", estadisticas:"taller", visibilidad:"mialma", memoria:"mialma", biblioteca:"mialma" };
+const VIEWS = { hoy:a=>(typeof vHoy==="function"?vHoy(a):vMiAlma(a)), mialma:vMiAlma, taller:a=>vTaller(a), miplan:vMiPlan, trayectoria:vTrayectoria, portafolio:vPortafolio, proyectos:vProyectos,
+  finanzas:vFinanzas, clientes:vClientes, centro:a=>vCentro(a), anuncios:a=>vAnuncios(a), marketing:a=>vMarketing(a), tienda:a=>vTiendaWeb(a), tiktok:a=>vTiktok(a), cotizador:vCotizador, agenda:a=>vCalTaller(a), tareas:vTareas,
+  config:vConfig, consola:vConsola, clanpanel:vClanPanel, equipo:vEquipo, calendario:vCalendario, proyectos_clan:vProyectosClan,
+  recordatorios:vRecordatorios, santuario:vSantuario,
+  sant_almas:vSantAlmas, sant_tareas:vSantTareas, sant_proyectos:vSantProyectos, sant_cal:vSantCalendario, sant_informes:vSantInformes,
+  sant_plan:vSantTareas };
 function renderView(){
   if(state.viewAs && !isCreator) state.viewAs=null;              // "Ver como" es solo del Creador
+  if(VISTAS_RETIRADAS[state.view]) state.view=VISTAS_RETIRADAS[state.view];
+  if(!VIEWS[state.view]) state.view="hoy";
   // Consola y Personalizar: SOLO el Creador, y nunca durante una vista previa.
-  if((state.view==="config"||state.view==="consola") && (!isCreator || state.viewAs)) state.view="mialma";
-  // Gating por plan: si el plan (real o previsualizado) no incluye la vista, vuelve a Mi Alma.
-  if(!planAllows(state.view)) state.view="mialma";
-  // Consejo de Almas: reservado a las Almas Fundadoras (Consejo) y al Creador.
-  if(state.view==="consejo" && !(me().council || (isCreator && !state.viewAs))) state.view="mialma";
-  // MUNDO cerrado: cualquiera de sus vistas (Resumen, Muro, Huellas, Crónica,
-  // Consejo) lleva al aviso de próxima apertura.
-  if(sectionOfView(state.view)==="mundo" && !mundoAbierto()) state.view="mundo";
-  const fn = (state.view==="mundo" && !mundoAbierto()) ? vMundoPronto : { mialma:vMiAlma, taller:vTaller, mundo:vMundo, miplan:vMiPlan, trayectoria:vTrayectoria, portafolio:vPortafolio, proyectos:vProyectos,
-    finanzas:vFinanzas, clientes:vClientes, centro:(typeof vCentro==="function"?vCentro:vMiAlma), anuncios:(typeof vAnuncios==="function"?vAnuncios:vMiAlma), marketing:(typeof vMarketing==="function"?vMarketing:vMiAlma), tienda:(typeof vTiendaWeb==="function"?vTiendaWeb:vMiAlma), tiktok:(typeof vTiktok==="function"?vTiktok:vMiAlma), cotizador:vCotizador, agenda:(typeof vCalTaller==="function"?vCalTaller:vAgenda), tareas:vTareas, memoria:vMemoria, biblioteca:vBiblioteca,
-    cronologia:vCronologia, insignias:vInsignias, estadisticas:vEstadisticas, visibilidad:vVisibilidad, consejo:vConsejo,
-    config:vConfig, consola:vConsola, clanpanel:vClanPanel, equipo:vEquipo, calendario:vCalendario, proyectos_clan:vProyectosClan,
-    recordatorios:vRecordatorios, comunidad:vComunidad, world_wandering_traces:vWanderingTraces, santuario:vSantuario,
-    sant_almas:vSantAlmas, sant_tareas:vSantTareas, sant_proyectos:vSantProyectos, sant_cal:vSantCalendario, sant_informes:vSantInformes,
-    sant_plan:vSantTareas, cronica:vCronica }[state.view] || vMiAlma;
+  if((state.view==="config"||state.view==="consola") && (!isCreator || state.viewAs)) state.view="hoy";
+  // Gating por plan: si el plan (real o previsualizado) no incluye la vista, vuelve a Hoy.
+  if(!planAllows(state.view)) state.view="hoy";
+  const fn = (NEGOCIO_VIEWS.includes(state.view) && !negocioListo()) ? vCargando : VIEWS[state.view];
   const key=screenKey(), animate=key!==renderView._key; renderView._key=key;
   let bodyHTML;
   try{ bodyHTML = animaWrap(fn(me()), animate); }
   catch(err){
     console.error("ANIMA · error al dibujar la vista", state.view, err);
-    bodyHTML = animaWrap(`<div class="grid"><div class="card s12"><p class="muted">Esta ventana tuvo un tropiezo al cargar. Intenta de nuevo o entra a <button class="btn sm" data-view="mialma">Mi Alma</button>.</p></div></div>`, animate);
+    bodyHTML = animaWrap(`<div class="grid"><div class="card s12"><p class="muted">Esta ventana tuvo un tropiezo al cargar. Intenta de nuevo o vuelve a <button class="btn sm" data-view="hoy">Hoy</button>.</p></div></div>`, animate);
   }
   document.getElementById("view").innerHTML = previewBanner() + moradaTabs(state.view) + bodyHTML;
   centerActiveTab();
   if(state.view==="clientes" && state.vinQuery) filterVinculos();
   if(typeof dshEnPanel==="function" && dshEnPanel()) setTimeout(dshMapaMontar,0);
-  if(state.view==="mundo" && mundoAbierto() && window.WorldTree){ requestAnimationFrame(initWorldTreeView); }
   if(state.view==="finanzas"){ requestAnimationFrame(updateConvOut); if(isCreator && !state.viewAs && state.flowLiq===undefined) requestAnimationFrame(loadFlowLiq); }
   if(state.view==="consola"){ if(state.creatorClans==null && state.creatorSantuarios==null) requestAnimationFrame(loadCreatorGroups); requestAnimationFrame(loadWorldMonitor); requestAnimationFrame(loadRewardPanel); }
 }
 /* --- Mi Alma --- */
 function vMiAlma(a){
-  let tab=state.almaTab||"resumen"; if(tab==="ajustes"&&!isCreator) tab="resumen";
+  let tab=state.almaTab||"identidad"; if(tab==="resumen" || (tab==="ajustes"&&!isCreator)) tab="identidad";
   const idline=[a.discipline||a.role, a.specialty].filter(Boolean).join(" · ");
   const bannerUrl=mediaUrl(a.banner);
   const bannerHTML=(bannerUrl && isImgUrl(bannerUrl))?`<div class="alma-hero-banner" style="background-image:url('${esc(bannerUrl)}')"></div>`:"";
@@ -676,11 +570,11 @@ function vMiAlma(a){
       <button class="btn ghost sm" data-export>⤓ PDF</button>
     </div>
   </div>`;
-  const tabs=[["resumen","Resumen"],["identidad","Identidad"],["publica","Vista pública"]];
+  const tabs=[["identidad","Identidad"],["publica","Vista pública"]];
   if(isCreator) tabs.push(["ajustes","Ajustes"]);
   const tabbar=`<div class="card s12 tabbar">${tabs.map(([k,l])=>`<button class="tabbtn ${tab===k?'on':''}" data-tab="${k}">${l}</button>`).join("")}</div>`;
-  const body = tab==="identidad"?vAlmaIdentidad(a) : tab==="publica"?vAlmaPublica(a) : tab==="ajustes"?vConfigBody(a) : vAlmaResumen(a);
-  return `<div class="grid ${tab==="resumen"?"dsh":""}">${header}${tabbar}${body}</div>`;
+  const body = tab==="publica"?vAlmaPublica(a) : tab==="ajustes"?vConfigBody(a) : vAlmaIdentidad(a);
+  return `<div class="grid">${header}${tabbar}${body}</div>`;
 }
 /* Insignias muy discretas (símbolos, no medallas):
    ◉ Primera Alma (el Creador) · ✦ Alma Fundadora (Consejo del Origen). */
@@ -725,60 +619,15 @@ function vAlmaPublica(a){
   const rows=[["bio","Mostrar mi bio"],["tags","Mostrar mis etiquetas"],["location","Mostrar mi ubicación"],["trajectory","Mostrar mi trayectoria"],["portfolio","Mostrar mi portafolio"],["links","Mostrar mis enlaces"]];
   return `<div class="card s12"><span class="pill gold">Vista pública</span>
     <p class="muted" style="max-width:640px">Controla qué ven las demás Almas cuando visitan tu Alma en la comunidad. Tu Raíz, agenda, memorias y vínculos <b>siempre son privados</b>.</p>
+    <div class="row"><div class="grow"><b>Portafolio público</b><br><small class="muted">Público por defecto: otras Almas y visitantes pueden ver tus obras. Apágalo para mantenerlo privado.</small></div>
+      <button class="pf-pubtoggle ${isPublicPf(a)?'on':''}" data-vistoggle="public"><span class="toggle ${isPublicPf(a)?'on':''}"></span>${isPublicPf(a)?'Visible':'Oculto'}</button></div>
+    ${isPublicPf(a)?`<div class="row"><div class="grow"><b>Tu enlace público</b><br><small class="muted">Compártelo: muestra solo tu cara pública.</small></div><a class="btn ghost sm" href="portfolio.html?alma=${a.almaId}" target="_blank" rel="noopener">Ver público ↗</a></div>`:""}
     ${rows.map(([k,l])=>`<div class="row"><div class="grow"><b>${l}</b></div><button class="toggle ${on(k)?'on':''}" data-pubcfg="${k}"><span></span></button></div>`).join("")}
   </div>`;
 }
 /* Gráficos simples */
-/* Las listas se pueden pasar ya filtradas (el Resumen manda las de su tramo);
-   sin ellas, el gráfico habla de toda la Raíz, como siempre. */
-function chartFinance(a,incList,expList){
-  const map={};
-  (incList||rootIncome(a)).forEach(x=>{const k=(x.d||x.on||"").slice(0,7);if(k){(map[k]=map[k]||{i:0,e:0}).i+=x.a;}});
-  (expList||a.finance.expense||[]).forEach(x=>{const k=(x.d||x.on||"").slice(0,7);if(k){(map[k]=map[k]||{i:0,e:0}).e+=x.a;}});
-  const keys=Object.keys(map).sort().slice(-6);
-  if(!keys.length) return `<p class="muted">Aún no hay datos de Raíz.</p>`;
-  const max=Math.max(1,...keys.map(k=>Math.max(map[k].i,map[k].e)));
-  return `<div class="chart">${keys.map(k=>`<div class="cbar"><div class="cbars"><span class="ci" style="height:${Math.round(map[k].i/max*100)}%" title="Abonos / pagos ${money(map[k].i)}"></span><span class="ce" style="height:${Math.round(map[k].e/max*100)}%" title="Egresos ${money(map[k].e)}"></span></div><small>${k.slice(2)}</small></div>`).join("")}</div>
-    <div class="muted" style="font-size:11px;margin-top:8px"><b style="color:var(--ok)">■</b> Abonos / pagos &nbsp; <b style="color:var(--danger)">■</b> Egresos</div>`;
-}
-function chartProjects(a){
-  const counts=FLOW.map(s=>({s,n:a.projects.filter(p=>flowOf(p.st)===s).length}));
-  const max=Math.max(1,...counts.map(c=>c.n));
-  return `<div>${counts.map(c=>`<div class="hbar"><small>${c.s}</small><div class="hb"><span style="width:${Math.round(c.n/max*100)}%"></span></div><b>${c.n}</b></div>`).join("")}</div>`;
-}
 /* Raíz por mes — análisis: promedio, mejor mes, variación y tendencia. */
 const MON_ABBR=["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"];
-function raizStats(a){
-  const map={};
-  rootIncome(a).forEach(x=>{const k=(x.d||x.on||"").slice(0,7);if(k)(map[k]=map[k]||{i:0,e:0}).i+=x.a;});
-  a.finance.expense.forEach(x=>{const k=(x.d||x.on||"").slice(0,7);if(k)(map[k]=map[k]||{i:0,e:0}).e+=x.a;});
-  const keys=Object.keys(map).sort(); if(!keys.length) return "";
-  const profits=keys.map(k=>map[k].i-map[k].e);
-  const avg=profits.reduce((t,n)=>t+n,0)/profits.length;
-  let bi=0; profits.forEach((p,i)=>{ if(p>profits[bi]) bi=i; });
-  const last=profits[profits.length-1], prev=profits.length>1?profits[profits.length-2]:null;
-  const growth=(prev!=null && prev!==0)?Math.round((last-prev)/Math.abs(prev)*100):null;
-  const trend=(prev==null)?"→":(last>prev?"↑":last<prev?"↓":"→");
-  const fm=k=>{ const [y,m]=k.split("-"); return MON_ABBR[(+m)-1]+" "+y.slice(2); };
-  const cell=(k,v)=>`<div><span class="rs-k">${k}</span><b>${v}</b></div>`;
-  return `<div class="raiz-stats">
-    ${cell("Promedio", money(Math.round(avg)))}
-    ${cell("Mejor mes", fm(keys[bi])+" · "+money(profits[bi]))}
-    ${cell("Variación", growth==null?"—":((growth>=0?"+":"")+growth+"%"))}
-    ${cell("Tendencia", trend+" "+(last>=0?"Ganancia":"Pérdida"))}
-  </div>`;
-}
-/* Flujo de trabajo — por estado, con cantidad, monto y porcentaje. */
-function flowSummary(a){
-  if(!a.projects.length) return `<p class="muted" style="font-size:13px">Aún no registras trabajos.</p>`;
-  const total=a.projects.length;
-  const buckets=FLOW.map(s=>{ const ps=a.projects.filter(p=>flowOf(p.st)===s); return {s,n:ps.length,monto:ps.reduce((t,p)=>t+(+p.budget||0),0)}; }).filter(b=>b.n>0);
-  return `<div class="flow-rows">${buckets.map(b=>`<div class="flow-row">
-      <span class="fr-s">${esc(b.s)}</span>
-      <span class="fr-track"><span class="fr-fill" style="width:${Math.max(5,Math.round(b.n/total*100))}%"></span></span>
-      <span class="fr-meta"><b>${b.n}</b> · ${money(b.monto)} · ${Math.round(b.n/total*100)}%</span>
-    </div>`).join("")}</div>`;
-}
 async function saveIdentity(){
   const a=me(); if(!a.live) return;
   const g=id=>{const e=document.getElementById(id);return e?e.value.trim():"";};
@@ -828,16 +677,6 @@ function imgUpField(inputId, label, val, folder){
       <input id="${inputId}" data-imgurl="prev_${inputId}" type="text" placeholder="o pega el enlace de una imagen" value="${esc(u||'')}">
     </div>
     <small class="muted img-hint" id="up_${inputId}">JPG · PNG · WebP — avatar 1 MB · imagen visible 2 MB.</small></div>`;
-}
-/* Adjuntar compacto: un botón "📎" que vive DENTRO de la caja (sin cuadro grande).
-   La miniatura aparece sólo después de adjuntar. Ideal para Huellas y Ritual. */
-function attachField(inputId, folder, label){
-  return `<span class="attach-wrap">
-    <label class="attach-btn"><span class="attach-clip">📎</span> ${label||"Adjuntar foto"}<input type="file" accept="image/*" hidden data-imgfield="1" data-imgfolder="${folder||'huella'}" data-imgtarget="${inputId}" data-imgprev="prev_${inputId}" data-imgstatus="up_${inputId}"></label>
-    <span class="attach-prev" id="prev_${inputId}" hidden></span>
-    <input id="${inputId}" type="hidden" value="">
-    <small class="muted attach-hint" id="up_${inputId}"></small>
-  </span>`;
 }
 /* Buckets separados (Alpha 2026): cada tipo de archivo en su sitio.
    Solo limita nuevas subidas; no toca archivos existentes ni rutas actuales. */
@@ -1056,7 +895,6 @@ const FLOW=["Cotizando","Aprobado","En producción","Revisión","Entregado","Cer
    proyecto de un vistazo en tarjetas, lista y kanban. */
 const PROJECT_COLORS=["#d0aa63","#3a8a5f","#3a6e8a","#7b5a8a","#c96b8e","#d2493f","#e08a3c","#5a5a5e"];
 function projColorAttrs(p){ return p.color?` style="--pc:${esc(p.color)}"`:""; }
-function projColorDot(p){ return p.color?`<span class="pc-dot" style="background:${esc(p.color)}"></span>`:""; }
 /* Selector de color: puntos de la paleta + opción "sin color".
    target = "i" (índice del proyecto, guarda al instante) */
 function projColorPicker(p,i){
@@ -1101,11 +939,6 @@ function projectSummary(projects){
   const avgPct=projects.length?Math.round(projects.reduce((t,p)=>t+clampPct(p.pct),0)/projects.length):0;
   return { enCotizacion, nCotizando:cotizando.length, nAprobados:aprobados.length,
            totalBudget, totalPaid, balance:Math.max(0,totalBudget-totalPaid), avgPct };
-}
-function projectFinanceLine(p){
-  const fin=projectMoney(p);
-  if(!fin.budget && !fin.paid) return "";
-  return `Total ${money(fin.budget)} · Abono ${money(fin.paid)} · Saldo ${money(fin.balance)}`;
 }
 const PROJECT_CONTEXTS=["Personal","Clan","Santuario"];
 const PROJECT_TEMPLATES={
@@ -1380,7 +1213,6 @@ function tallerDate(d){ try{ const s=String(d||""), m=s.match(/^(\d{4})-(\d{2})-
    TAREAS — Lista / Kanban. Conectadas al Alma (privadas).
    =========================================================== */
 const TASK_STATES=["Pendiente","En proceso","Bloqueada","Finalizada","Archivada"];
-const TASK_PRIOS=["Baja","Media","Alta","Urgente"];
 function taskPrioClass(pr){ return ({"Baja":"pr-baja","Media":"pr-media","Alta":"pr-alta","Urgente":"pr-urg"})[pr||"Media"]||"pr-media"; }
 function taskStateClass(st){ return ({"Pendiente":"ts-pend","En proceso":"ts-proc","Bloqueada":"ts-block","Finalizada":"ts-fin","Archivada":"ts-arch"})[st||"Pendiente"]||"ts-pend"; }
 async function setTaskStatus(i, st){ const a=me(); const t=(a.tasks||[])[i]; if(!t) return; t.st=st;
@@ -2013,39 +1845,13 @@ async function editFlowDetalle(id){
 }
 
 /* --- Agenda --- */
-/* La agenda en orden de día y hora, y cada cita con su fecha: antes solo
-   decía la hora, y una cita de la próxima semana parecía de hoy. */
-function vAgenda(a){
-  const hoy=isoDay(new Date());
-  const items=(a.agenda||[]).map((x,i)=>({x,i})).sort((p,q)=>String(p.x.date||"9999").localeCompare(String(q.x.date||"9999"))||String(p.x.h||"").localeCompare(String(q.x.h||"")));
-  const dia=d=>!d?"Sin fecha":d===hoy?"Hoy":tallerDate(d);
-  return `<div class="grid"><div class="card s12">
-    <div class="section-title"><h2>Agenda</h2><div class="spacer"></div><button class="btn sm" data-add="cita">＋ Nueva cita</button></div>
-    ${items.map(({x,i})=>`<div class="row ag-row ${x.date&&x.date<hoy?'ag-past':''}"><div class="ag-when"><b>${esc(dia(x.date))}</b><small>${esc(x.h||"")}</small></div><div class="grow">${esc(x.t)}${x.notes?`<br><small class="muted">${esc(x.notes)}</small>`:""}</div>${acts("cita",i)}</div>`).join("")||`<p class="muted">Día libre.</p>`}
-  </div></div>`;
-}
 
-/* --- Memoria --- */
-function vMemoria(a){
-  return `<div class="grid"><div class="card s12">
-    <div class="section-title"><h2>Memorias</h2><div class="spacer"></div><button class="btn sm" data-add="memoria">+ Nueva memoria</button></div>
-    ${a.memories.map((m,i)=>`<div class="row"><span style="color:var(--gold);font-size:18px">✦</span><div class="grow"><b>${esc(m.t)}</b><br><small>${esc(m.d)}</small></div>${acts("memoria",i)}</div>`).join("")||`<p class="muted">Aún no guardas memorias.</p>`}
-  </div></div>`;
-}
 
-/* --- Biblioteca --- */
-function vBiblioteca(a){
-  return `<div class="grid"><div class="card s12">
-    <div class="section-title"><h2>Biblioteca</h2><div class="spacer"></div><button class="btn sm" data-add="doc">+ Documento</button></div>
-    ${a.library.map((d,i)=>`<div class="row"><span style="font-size:18px">❏</span><div class="grow"><b>${esc(d.t)}</b></div><span class="chip">${esc(d.k)}</span>${acts("doc",i)}</div>`).join("")||`<p class="muted">Biblioteca vacía.</p>`}
-    <p class="muted" style="margin-top:16px;font-size:12.5px">LUMBRE en modo IA Local podrá leer estos PDFs y ordenar tu memoria sin enviar nada a internet.</p>
-  </div></div>`;
-}
 
 /* --- Personalizar --- */
 function vConfigBody(a){
   const cfg=getCfg(a);
-  const mod=[["trayectoria","Trayectoria"],["portafolio","Portafolio"],["proyectos","Flujo de trabajo"],["finanzas","Raíz"],["clientes","Vínculos"],["cotizador","Cotizador"],["agenda","Agenda"],["memoria","Memorias"],["biblioteca","Biblioteca"]];
+  const mod=[["trayectoria","Trayectoria"],["portafolio","Portafolio"],["proyectos","Flujo de trabajo"],["finanzas","Raíz"],["clientes","Vínculos"],["cotizador","Cotizador"],["agenda","Calendario"],["tareas","Tareas"],["anuncios","Anuncios"],["tiktok","TikTok"],["marketing","Marketing Machine"],["tienda","Tienda web"]];
   const card=[["kpis","Indicadores rápidos"],["esencia","Esencia (línea de actividad)"],["graficos","Gráficos"],["hoy","Agenda y tareas de hoy"],["memoria","Última memoria"]];
   const tg=(g,k,l,on)=>`<div class="row"><div class="grow"><b>${l}</b></div><button class="toggle ${on?'on':''}" data-cfg="${g}:${k}"><span></span></button></div>`;
   return `<div class="card s12"><span class="pill gold">Personalización</span>
@@ -2667,11 +2473,6 @@ function qExport(){
 function roster(){ return (state.cloudAlmas && state.cloudAlmas.length) ? state.cloudAlmas : state.almas; }
 const liveMode = () => !!(state.cloudAlmas && state.cloudAlmas.length);
 function authorOf(id){ return (state.cloudAlmas||[]).find(x=>x.id===id) || {name:"Alma",color:"#888"}; }
-/* ===========================================================
-   COMUNIDAD — el Árbol de Almas como referencia + Ecos + países.
-   "Esto forma parte de la ventana de Comunidad." (Alpha 2026)
-   =========================================================== */
-const ECO_ICON={ despertar:"✦", huella:"▦", nivel:"⤴", eco:"◎", senal:"➶", consejo:"⚖" };
 /* ESTADO DEL ÁRBOL — evoluciona según cuántas Almas lo habitan.
    Semilla → Brote → Raíz → Tronco → Bosque → Santuario Vivo. */
 const TREE_STAGES=[
@@ -2697,170 +2498,13 @@ const POST_CATS = [
   { key:"llamado",  label:"Llamado",  glyph:"➶" }
 ];
 function catMeta(k){ return POST_CATS.find(c=>c.key===k); }
-function postCatKey(p){ return p.kind==="ritual" ? "ritual" : (catMeta(p.category) ? p.category : "obra"); }
 function catBadge(p){
   if(p.kind==="ritual") return `<span class="post-cat ritual">🜂 Ritual</span>`;
   const c=catMeta(p.category)||POST_CATS[0];
   return `<span class="post-cat cat-${c.key}">${c.glyph} ${esc(c.label)}</span>`;
 }
-/* Datos vivos del Mundo (compartidos por el Resumen y el Muro). */
-function worldCompute(a){
-  const list=roster(); const clan=SEED_CLANS.find(c=>c.name===a.clan);
-  const members=a.clan?list.filter(m=>m.clan===a.clan):[];
-  const feed=state.cloudPosts||[];
-  const sz=getCfg(me()).mapSize||"md";
-  const n = state.cloudSoulsCount!=null ? state.cloudSoulsCount : list.length;
-  const counts={}; list.forEach(m=>{ const c=(m.country&&m.country.trim())?countryLabel(m.country):"✦ En tránsito"; counts[c]=(counts[c]||0)+1; });
-  const countriesArr=Object.entries(counts).sort((x,y)=>y[1]-x[1]);
-  if(state.cloudEcos==null) loadCommunityExtras();
-  const ecos=state.cloudEcos||[];
-  const todayKey=new Date().toISOString().slice(0,10);
-  const ecosToday=ecos.filter(e=>(e.created_at||"").slice(0,10)===todayKey).length;
-  const clanesCount=new Set(list.map(x=>x.clan).filter(Boolean)).size;
-  const santuariosCount=new Set(list.map(x=>x.santuario).filter(Boolean)).size;
-  const paisesCount=countriesArr.filter(([c])=>c!=="✦ En tránsito").length;
-  const weekAgo=Date.now()-7*864e5;
-  const newWeek=list.filter(x=>x.created_at && new Date(x.created_at).getTime()>=weekAgo).length;
-  const tstage=treeStage(n);
-  return {list,clan,members,feed,sz,n,counts,countriesArr,ecos,ecosToday,clanesCount,santuariosCount,paisesCount,newWeek,tstage};
-}
 
-/* MUNDO · próxima apertura — lo que ve toda Alma mientras el Mundo está
-   cerrado. Nada que cargar: es un aviso, y lleva de vuelta a donde sí se trabaja. */
-function vMundoPronto(){
-  return `<div class="grid"><div class="card s12 mundo-pronto">
-    <div class="mp-glyph">❂</div>
-    <span class="pronto-tag">Próxima apertura</span>
-    <h2>El Mundo está por abrir</h2>
-    <p class="muted">Aquí vivirán el Árbol de Almas, los Ecos, el Muro, las Huellas Errantes y la Crónica.
-      Lo estamos preparando para que, cuando abra, haya un mundo de verdad que recorrer.</p>
-    <p class="muted">Mientras tanto, tu Alma y tu Taller ya están listos.</p>
-    <div class="mp-actions">
-      <button class="btn" data-view="taller">Ir al Taller →</button>
-      <button class="btn ghost" data-view="mialma">Mi Alma</button>
-    </div>
-  </div></div>`;
-}
-/* MUNDO — portada/resumen de la morada: el Árbol vivo, las cifras del Mundo,
-   tu Constelación, y un vistazo al Muro y a la Crónica con acceso directo. */
-function vMundo(a){
-  const W=worldCompute(a);
-  const {list,feed,sz,n,countriesArr,ecos,ecosToday,clanesCount,santuariosCount,newWeek}=W;
-  const ecosHTML = (state.cloudEcos==null)
-    ? `<p class="muted" style="font-size:13px">Escuchando los Ecos…</p>`
-    : (ecos.length
-        ? ecos.slice(0,10).map(e=>`<div class="eco-row"><span class="eco-ico">${ECO_ICON[e.kind]||"·"}</span>
-            <div><div style="font-size:13.5px">${esc(e.text||("✦ "+(e.alma_name||"Una Alma")))}</div>
-            <small class="muted">${esc(timeAgo(e.created_at))}</small></div></div>`).join("")
-        : `<p class="muted" style="font-size:13px">Aún no hay Ecos. Cuando una Alma despierte o deje una huella, aparecerá aquí.</p>`);
-  const tree = `<div class="card s8 wt-card">
-      <div class="wt-head">
-        <span class="wt-title">🌳 Árbol de Almas</span>
-        <span class="pill ${liveMode()?'gold':''}" title="Almas en ANIMA">${n}/100</span>
-        <div class="wt-sizes">${["sm","md","lg"].map(s=>`<button class="wt-msz ${sz===s?'on':''}" data-mapsize="${s}">${s.toUpperCase()}</button>`).join("")}</div>
-      </div>
-      <div class="wt-stage ${sz}">
-        <canvas id="worldTreeCanvas" class="wt-canvas"></canvas>
-        <div class="wt-state" id="wtState"><span class="glyph">○</span><span class="lbl">Latente</span><span class="sub">El Mundo descansa.</span></div>
-        <div class="wt-essence"><b id="wtEssN">0</b><small id="wtEssTier">Latente</small></div>
-        <div class="wt-phenom hidden" id="wtPhenom"><span class="pglyph">✦</span><span><span class="pn" id="wtPhenomN"></span> · <span class="pd" id="wtPhenomD"></span></span></div>
-      </div>
-      <div class="muted" style="font-size:12px;margin-top:10px" id="wtLatido">${n} Almas habitan ANIMA · ${Math.max(0,100-n)} lugares libres. Cada acción deja una Huella en el Árbol.</div>
-      <div class="wt-tiles">
-        <div class="wt-tile"><div class="n" id="wtAlmas">${n}</div><span class="k"><span class="ic">☺</span>Almas</span></div>
-        <div class="wt-tile"><div class="n" id="wtEcos">${ecosToday}</div><span class="k"><span class="ic">◎</span>Ecos hoy</span></div>
-        <div class="wt-tile"><div class="n">${clanesCount}</div><span class="k"><span class="ic">❂</span>Clanes</span></div>
-        <div class="wt-tile"><div class="n">${W.paisesCount}</div><span class="k"><span class="ic">✦</span>Países</span></div>
-        <div class="wt-tile"><div class="n" id="wtEnergy">0</div><span class="k"><span class="ic">🌱</span>Esencia</span></div>
-      </div>
-    </div>`;
-  const aside = `<div class="card s4 arbol-aside">
-      <div class="section-title"><h2 style="font-size:15px">Ecos de ANIMA</h2></div>
-      <div class="ecos-mini">${ecosHTML}</div>
-    </div>`;
-  const week = `<div class="card s8"><div class="section-title"><h2>Resumen del Mundo</h2></div>
-      <div class="wt-week">
-        <div><div class="num">${newWeek}</div><span class="lbl">Almas nuevas esta semana</span></div>
-        <div><div class="num">${clanesCount}</div><span class="lbl">Clanes activos</span></div>
-        <div><div class="num">${santuariosCount}</div><span class="lbl">Santuarios activos</span></div>
-        <div><div class="num">${countriesArr.length}</div><span class="lbl">Territorios habitados</span></div>
-      </div></div>`;
-  let myConstel=null, constelTitle="Almas conectadas", constelCount="", chipList=list.slice(0,8);
-  if(a.live && state.following && state.followers){
-    const mutual=list.filter(m=> m.id && state.following.has(m.id) && state.followers.has(m.id));
-    if(mutual.length){ myConstel=[a, ...mutual]; chipList=mutual; constelTitle="Tu Constelación"; constelCount=`<div class="spacer"></div><span class="pill gold">${mutual.length}</span>`; }
-  }
-  const connect = `<div class="card s4 constel-card"><div class="section-title"><h2 style="font-size:15px">${constelTitle}</h2>${constelCount}</div>${constelMini(myConstel||list)}${constelChips(chipList)}</div>`;
-  const maxC=countriesArr.length?countriesArr[0][1]:1;
-  const paisCard = `<div class="card s6"><div class="section-title"><h2 style="font-size:15px">Distribución por país</h2></div>
-      <div class="wt-bars">${countriesArr.length?countriesArr.slice(0,7).map(([c,k])=>`<div class="wt-bar"><span>${esc(c)}</span><span class="track"><span class="fill" style="width:${Math.max(6,Math.round(k/maxC*100))}%"></span></span><b>${k}</b></div>`).join(""):`<p class="muted" style="font-size:13px">Todavía sin geografía.</p>`}</div></div>`;
-  // VISTAZO AL MURO — últimas Huellas con acceso directo.
-  const muroPrev = `<div class="card s6"><div class="section-title"><h2 style="font-size:15px">Muro de la comunidad</h2><div class="spacer"></div><span class="pill ${liveMode()?'gold':''}">${feed.length} Huellas</span></div>
-      ${feed.length?feed.slice(0,3).map(p=>{ const au=authorOf(p.author_alma_id);
-        return `<div class="row" data-openpost="${p.id}" style="cursor:pointer"><div class="grow"><b style="font-size:13.5px">${esc(p.title||au.name)}</b><br><small class="muted">${esc(au.name)} · ${esc(postDate(p.created_at))}</small></div><span class="muted">✦ ${(state.postSparkCount&&state.postSparkCount[p.id])||0}</span></div>`;
-      }).join(""):`<p class="muted" style="font-size:13px">Aún no hay Huellas.</p>`}
-      <button class="btn ghost sm" data-view="comunidad" style="margin-top:12px">Ir al Muro →</button></div>`;
-  // VISTAZO A LA CRÓNICA — últimas integraciones del mundo.
-  if(state.cloudChangelog==null) loadChangelog();
-  const cl=state.cloudChangelog;
-  const cronPrev = `<div class="card s6"><div class="section-title"><h2 style="font-size:15px">Crónica</h2></div>
-      ${cl==null?`<p class="muted" style="font-size:13px">Cargando la Crónica…</p>`
-        :(cl.length?cl.slice(0,3).map(c=>`<div class="row"><div class="grow"><b style="font-size:13.5px">${esc(c.title)}</b>${c.tag?` <span class="pill">${esc(c.tag)}</span>`:""}<br><small class="muted">${esc((c.created_at||"").slice(0,10))}</small></div></div>`).join(""):`<p class="muted" style="font-size:13px">Aún no hay entradas.</p>`)}
-      <button class="btn ghost sm" data-view="cronica" style="margin-top:12px">Ver la Crónica →</button></div>`;
-  const worldCard = (a.world_access || (isCreator && !state.viewAs)) ? worldSummaryCard(list) : "";
-  return `<div class="grid">${voiceOfWorldCard()}${tree}${aside}${week}${connect}${paisCard}${muroPrev}${cronPrev}${worldCard}</div>`;
-}
 
-/* MURO — la pestaña donde compartes con la comunidad y participas en el Ritual,
-   y donde vive el muro de Huellas con sus Chispas y Ecos. */
-function vComunidad(a){
-  const W=worldCompute(a);
-  const {clan,members,feed}=W;
-  const ritDone=a.live && ritualDoneToday(a);
-  const ritual = `<div class="card s12 wt-ritual"><div class="section-title"><h2 style="font-size:15px">Ritual activo</h2><div class="spacer"></div><span class="pill gold">${ritDone?"🜂 Completado hoy":"Vela encendida"}</span></div>
-      <div class="rt-name">Ritual del Eco</div>
-      <p>¿Qué creaste esta semana? Sube tu Huella al Mundo y deja que el Árbol resuene contigo. <b>Una vez al día.</b></p>
-      ${!a.live
-        ? `<p class="muted" style="font-size:13px">Entra a tu Alma para participar en el Ritual.</p>`
-        : (ritDone
-            ? `<button class="btn secondary" disabled style="opacity:.7;cursor:default">✓ Ya encendiste la vela hoy</button><div class="muted" style="font-size:12px;margin-top:8px">Vuelve mañana para dejar una nueva Huella.</div>`
-            : `<button class="btn" data-ritual="eco">✦ Participar en el Ritual</button>`)}</div>`;
-  const curCat=state.postCat||"obra";
-  const catPicker=`<div class="cat-picker">${POST_CATS.map(c=>`<button type="button" class="cat-pick ${c.key===curCat?'on':''}" data-postcat="${c.key}">${c.glyph} ${esc(c.label)}</button>`).join("")}</div>`;
-  const create = a.live ? `<div class="card s12"><div class="section-title"><h2>Comparte con la comunidad</h2></div>
-      ${catPicker}
-      <div class="field"><input id="postTitle" placeholder="Título (opcional)"></div>
-      <div class="field"><textarea id="postBody" rows="2" placeholder="¿Qué estás creando? Comparte un proyecto, idea o pregunta…"></textarea></div>
-      <div class="post-compose-foot">${attachField("postImg","huella","Adjuntar foto")}<span style="flex:1"></span><button class="btn" id="postSend">Dejar mi Huella</button></div></div>`
-    : `<div class="card s12"><p class="muted">Entra a tu Alma para dejar tu Huella en la comunidad.</p></div>`;
-  const flt=state.wallFilter||"all";
-  const filterPills=`<div class="wall-filter"><button class="wf-pill ${flt==='all'?'on':''}" data-wallfilter="all">Todas</button>${POST_CATS.map(c=>`<button class="wf-pill ${flt===c.key?'on':''}" data-wallfilter="${c.key}">${c.glyph} ${esc(c.label)}</button>`).join("")}<button class="wf-pill ${flt==='ritual'?'on':''}" data-wallfilter="ritual">🜂 Ritual</button></div>`;
-  const wall = `<div class="card s12"><div class="section-title"><h2>Muro de la comunidad</h2><div class="spacer"></div><span class="pill ${liveMode()?'gold':''}">${feed.length} Huellas</span></div>
-      ${filterPills}
-      <div id="wallList">${feed.length?feed.map(p=>{ const au=authorOf(p.author_alma_id);
-        const visitId=(au.id && au.id!==a.almaId)?au.id:"";
-        const ck=postCatKey(p);
-        const sc=(state.postSparkCount&&state.postSparkCount[p.id])||0;
-        const sparked=state.mySparkSet && state.mySparkSet.has(p.id);
-        const ec=(state.commentCount&&state.commentCount[p.id])||0;
-        const hide=(flt!=="all" && ck!==flt);
-        return `<div class="post" data-cat="${ck}"${hide?' style="display:none"':''}>${cAvatar(au,"sm",visitId)}
-          <div class="grow">
-            <div data-openpost="${p.id}" style="cursor:pointer"><div class="post-top"><b>${esc(p.title||au.name)}</b>${catBadge(p)}</div><small class="muted">${esc(au.name)} · ${esc(postDate(p.created_at))}</small>
-            ${p.body?`<p style="margin:6px 0 0">${esc((p.body||"").slice(0,160))}${(p.body||"").length>160?"…":""}</p>`:""}
-            ${p.image_url?`<div class="post-img" style="background-image:url('${esc(mediaUrl(p.image_url))}')"></div>`:""}</div>
-            <div class="post-foot">
-              <button class="spark-btn ${sparked?'on':''}" data-spark="${p.id}" title="${sparked?'Quitar tu Chispa':'Dar una Chispa'}">✦ <b>${sc}</b></button>
-              <button class="eco-link" data-openpost="${p.id}">◎ <b>${ec}</b> ${ec===1?'Eco':'Ecos'}</button>
-            </div>
-          </div></div>`;
-      }).join(""):`<p class="muted">Aún no hay Huellas.${a.live?" ¡Deja la primera!":""}</p>`}</div></div>`;
-  const clanCard = a.clan ? `<div class="card s12"><div class="section-title"><h2>${clan?clan.emoji:"🖤"} ${esc(a.clan)}</h2><div class="spacer"></div><span class="pill">Clan</span></div>
-      <p class="muted">${clan?clan.desc:"Comunidad privada por invitación (2 a 8 Almas)."}</p>
-      <div class="alma-grid" style="margin-top:14px">${members.map(almaMini).join("")}</div></div>`
-    : "";
-  return `<div class="grid">${ritual}${create}${wall}${clanCard}</div>`;
-}
 /* ===========================================================
    HUELLAS ERRANTES (world_wandering_traces)
    -----------------------------------------------------------
@@ -2872,23 +2516,6 @@ function vComunidad(a){
    =========================================================== */
 function wtShuffle(arr){ const a=arr.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); const t=a[i];a[i]=a[j];a[j]=t; } return a; }
 function wtDistinctAlmas(pool){ return new Set((pool||[]).map(t=>t.alma&&t.alma.id)).size; }
-async function loadWanderingTraces(){
-  if(typeof Cloud==="undefined" || !Cloud.enabled){ state.wtPool=[]; if(state.view==="world_wandering_traces") renderView(); return; }
-  try{
-    const rows = await Cloud.allPortfolio();
-    const almas = roster();
-    const byId = {}; almas.forEach(a=>{ if(a&&a.id) byId[a.id]=a; });
-    const pool = (rows||[]).map(r=>{
-      const al = byId[r.alma_id] || null;
-      const imgs = Array.isArray(r.images) ? r.images.filter(isImgUrl) : [];
-      const img = mediaUrl(imgs[0] || (isImgUrl(r.link)? r.link : null));
-      return { id:r.id, title:r.title||"", kind:r.kind||"", year:r.year||"", desc:r.description||"", img, alma:al };
-    }).filter(t=> t.img && t.alma && !(t.alma.visibility && t.alma.visibility.public===false) );
-    state.wtPool = pool;
-    wtPickOne(); wtPickConstel();
-  }catch(e){ state.wtPool=[]; }
-  if(state.view==="world_wandering_traces") renderView();
-}
 /* Elige UNA Huella: prioriza un Alma que no se haya visto recién (diversidad). */
 function wtPickOne(){
   const pool=state.wtPool||[]; if(!pool.length){ state.wtCurrent=null; return; }
@@ -2909,68 +2536,6 @@ function wtPickConstel(){
   for(const t of shuffled){ if(out.length>=target) break; if(byAlma.has(t.alma.id)) continue; byAlma.add(t.alma.id); out.push(t); }
   if(out.length<target){ for(const t of shuffled){ if(out.length>=target) break; if(out.indexOf(t)<0) out.push(t); } }
   state.wtConstel=out;
-}
-function vWanderingTraces(a){
-  const head = `<div class="card s12 he-head">
-      <div class="section-title"><h2 style="font-size:18px">Huellas Errantes</h2></div>
-      <div class="he-headsub">Señales creativas del mundo, tomadas al azar de los portafolios públicos. No es un feed: es una forma de descubrir.</div>
-    </div>`;
-  const pool=state.wtPool;
-  if(pool==null) return `<div class="grid">${head}<div class="card s12 he-empty"><div class="he-pixel">✦</div><p class="muted">Buscando señales en el mundo…</p></div></div>`;
-  if(!pool.length) return `<div class="grid">${head}<div class="card s12 he-empty"><div class="he-pixel">✦</div><p class="muted">Aún no hay Huellas visibles en el Mundo.<br>Cuando un Alma haga público su portafolio, sus obras se volverán señales aquí.</p></div></div>`;
-  // Todo en una sola página: la Huella destacada arriba y, debajo, una rejilla
-  // para buscar otras obras del mundo.
-  return `<div class="grid">${head}${wtHuellaHTML(a)}${wtGridHTML()}</div>`;
-}
-function wtHuellaHTML(a){
-  const t=state.wtCurrent; if(!t){ wtPickOne(); }
-  const cur=state.wtCurrent; if(!cur) return `<div class="card s12 he-empty"><p class="muted">Sin señal.</p></div>`;
-  const al=cur.alma||{};
-  // Junto a la foto va la OBRA (título · técnica · descripción). La identidad
-  // del Alma vive en una tarjeta compacta y clicable (abre su perfil).
-  const title=(cur.title||"").trim()||"Obra sin título";
-  const tech=(cur.kind||"").trim();
-  const desc=(cur.desc||"").trim();
-  const disc=al.role||al.crew_role||"";
-  const place=al.country?countryLabel(al.country):(al.city||"");
-  const col=al.color||"#caa258";
-  const avUrl=mediaUrl(al.avatar_url);
-  const av=(avUrl && isImgUrl(avUrl))
-    ? `<span class="he-av" style="background-image:url('${esc(avUrl)}')"></span>`
-    : `<span class="he-av he-av-i" style="background:linear-gradient(145deg,${esc(col)},${esc(shade(col,-24))})">${esc(initials(al.name||"A"))}</span>`;
-  const saved=state.wtSaved&&state.wtSaved.has(cur.id);
-  const sparked=state.wtSparked&&state.wtSparked.has(cur.id);
-  return `<div class="card s12 he-stage" data-wtcard="${esc(cur.id)}">
-      <div class="he-figure"><div class="he-figure-img" style="background-image:url('${esc(mediaUrl(cur.img))}')"></div><span class="he-mark">✦</span></div>
-      <div class="he-meta">
-        <span class="he-eyebrow">Una huella del mundo</span>
-        <h3 class="he-title">${esc(title)}</h3>
-        <div class="he-tech">${tech?`<b>${esc(tech)}</b>`:""}${tech&&cur.year?`<span class="he-dot">·</span>`:""}${cur.year?esc(cur.year):""}</div>
-        ${desc?`<p class="he-desc">${esc(desc.slice(0,260))}${desc.length>260?"…":""}</p>`:`<p class="he-desc he-faint">Una pieza del portafolio de un Alma.</p>`}
-        <button class="he-alma" data-pub="${esc(al.id)}">
-          ${av}
-          <span class="he-alma-txt"><b>${esc(al.name||"Alma")}</b><small>${[esc(disc),esc(place)].filter(Boolean).join(" · ")||"Ver perfil"}</small></span>
-          <span class="he-alma-go">Ver Alma →</span>
-        </button>
-        <div class="he-actions">
-          <button class="btn" data-wtnext>↻ Otra Huella</button>
-          <button class="btn secondary ${saved?'he-on':''}" data-wtsave="${esc(cur.id)}">${saved?"✓ Guardada":"⤓ Guardar"}</button>
-          <button class="btn gold he-chispa ${sparked?'he-sent':''}" data-wtchispa="${esc(cur.id)}">✦ ${sparked?"Enviada":"Chispa"}</button>
-        </div>
-      </div>
-    </div>`;
-}
-function wtGridHTML(){
-  if(!(state.wtConstel||[]).length) wtPickConstel();
-  const list=state.wtConstel||[];
-  if(!list.length) return "";
-  return `<div class="card s12 he-more">
-      <div class="section-title"><h2 style="font-size:15px">Otras Huellas</h2><div class="spacer"></div><button class="btn secondary sm" data-wtmore>↻ Renovar</button></div>
-      <div class="he-more-sub">Otras obras del mundo. Toca una para contemplarla.</div>
-      <div class="he-grid" data-count="${list.length}">${list.map(t=>{ const ti=(t.title||"").trim()||"Obra sin título"; const tk=(t.kind||"").trim();
-        return `<button class="he-cell" data-wtopen="${esc(t.id)}" style="background-image:url('${esc(mediaUrl(t.img))}')" title="${esc(ti)}"><span class="he-cell-info"><b>${esc(ti)}</b>${tk?`<small>${esc(tk)}</small>`:""}</span></button>`;
-      }).join("")}</div>
-    </div>`;
 }
 async function wtSaveHuella(id){
   const a=me(); if(!a.live){ toast("Entra a tu Alma para guardar Huellas."); return; }
@@ -2998,37 +2563,6 @@ function wtSendChispa(id){
   document.querySelectorAll('[data-wtchispa]').forEach(b=>{ if(b.dataset.wtchispa===id){ b.classList.add("wt-sent"); b.innerHTML="✦ Chispa enviada"; } });
 }
 function wtScrollTop(){ try{ const el=document.querySelector(".he-stage"); if(el&&el.scrollIntoView){ el.scrollIntoView({behavior:"smooth",block:"start"}); } else { window.scrollTo({top:0,behavior:"smooth"}); } }catch(e){} }
-/* La Voz del Mundo — avisos fijados por el Creador (desplegables, con link opcional). */
-function voiceOfWorldCard(){
-  const creator=isCreator && !state.viewAs;
-  if(state.cloudNotices==null) loadNotices();
-  const list=state.cloudNotices||[]; state.noticeOpen=state.noticeOpen||{};
-  const row=n=>{ const open=!!state.noticeOpen[n.id]; const hasMore=!!(n.body||n.link);
-    return `<div style="border-top:1px solid var(--line);padding:8px 0">
-      <div class="row" ${hasMore?`data-noticetoggle="${n.id}" style="cursor:pointer"`:""}>
-        <span style="color:var(--gold);margin-right:8px">✦</span>
-        <b class="grow" style="font-size:13.5px">${esc(n.title)}</b>
-        ${hasMore?`<span class="muted" style="font-size:12px">${open?'▴':'▾'}</span>`:""}
-        ${creator?`<button class="ia danger" data-noticedel="${n.id}" title="Quitar" style="margin-left:6px">✕</button>`:""}
-      </div>
-      ${open?`<div style="padding:6px 0 2px 22px">${n.body?`<p class="muted" style="font-size:12.5px;margin:0 0 6px;white-space:pre-wrap">${esc(n.body)}</p>`:""}${n.link?`<a href="${esc(n.link)}" target="_blank" rel="noopener" class="btn ghost sm">➶ Entrar a la reunión</a>`:""}</div>`:""}
-    </div>`; };
-  const composer = creator ? `<div style="border-top:1px dashed var(--line);margin-top:8px;padding-top:10px;display:flex;flex-direction:column;gap:6px">
-      <input id="ntTitle" placeholder="Título (ej: Próximo miércoles · Reunión de Almas)">
-      <textarea id="ntBody" rows="2" placeholder="Detalle (opcional)"></textarea>
-      <input id="ntLink" placeholder="Link de reunión / Zoom (opcional)">
-      <button class="btn sm gold" id="ntAddBtn" style="align-self:flex-start">+ Fijar aviso</button>
-    </div>` : "";
-  return `<div class="card s12"><div class="section-title"><h2 style="font-size:15px">📣 La Voz del Mundo</h2><div class="spacer"></div>${list.length?`<span class="pill">${list.length}</span>`:""}</div>
-    <p class="muted" style="font-size:12px;margin:-4px 0 6px">Avisos importantes del Mundo. Toca un aviso para ver el detalle.</p>
-    ${list.length?list.map(row).join(""):`<p class="muted" style="font-size:12.5px;margin:0">Sin avisos por ahora.</p>`}
-    ${composer}</div>`;
-}
-async function loadNotices(){
-  if(!Cloud.enabled){ state.cloudNotices=[]; return; }
-  try{ state.cloudNotices=await Cloud.worldNotices(); }catch(e){ state.cloudNotices=[]; }
-  if(state.view==="comunidad"||state.view==="mundo") renderView();
-}
 async function addWorldNotice(){
   if(!isCreator) return; const g=x=>document.getElementById(x);
   const title=(g("ntTitle").value||"").trim(); if(!title) return;
@@ -3040,103 +2574,6 @@ async function delWorldNotice(id){
   if(!isCreator) return; if(!confirm("¿Quitar este aviso?")) return;
   try{ await Cloud.worldNoticeDelete(id); state.cloudNotices=(state.cloudNotices||[]).filter(n=>n.id!==id); renderView(); }
   catch(e){ alert("No se pudo quitar: "+(e.message||e)); }
-}
-/* Glifos del Estado del Mundo (símbolos oficiales del Árbol). */
-const WT_GLYPH={ LATENTE:"○", SERENO:"🌱", RESONANDO:"〰", FLORECIENDO:"✧", LUMINOSO:"◎", DESPERTAR:"∞" };
-const PHENOM_DESC={
-  "Lluvia de Ecos":"100 Chispas en 1 hora.",
-  "Nueva Rama":"10 colaboraciones en 24 horas.",
-  "Fruto del Árbol":"50 Memorias guardadas en el día.",
-  "Nueva Estrella":"Primer Alma de un nuevo país.",
-  "Aurora":"Un Alma llegó a mil de Esencia.",
-  "Latido Mayor":"1.000 Almas conectadas.",
-  "Origen Renacido":"El Árbol alcanzó su máxima evolución."
-};
-/* Constelación mini — Almas conectadas alrededor de un centro. */
-function constelMini(list){
-  const top=(list||[]).slice(0,7);
-  if(top.length<2) return `<div class="wt-constel"><div style="position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:13px">Aún no hay constelaciones.</div></div>`;
-  const cx=50, cy=48; let links="", stars="";
-  const pts=top.map((m,i)=>{ if(i===0) return {x:cx,y:cy,m}; const ang=((i-1)/(top.length-1))*Math.PI*2; return {x:cx+Math.cos(ang)*32, y:cy+Math.sin(ang)*34, m}; });
-  pts.forEach((p,i)=>{ if(i===0) return; const dx=p.x-cx, dy=p.y-cy; const len=Math.sqrt(dx*dx+dy*dy); const ang=Math.atan2(dy,dx)*180/Math.PI; links+=`<span class="wt-link" style="left:${cx}%;top:${cy}%;width:${len}%;transform:rotate(${ang}deg)"></span>`; });
-  pts.forEach(p=>{ const c=p.m.color||"#888"; const act=(liveMode()&&!p.m.live&&p.m.id)?`data-pub="${p.m.id}"`:""; const url=p.m.photo||p.m.avatar_url;
-    const bg=url?`background-image:url('${esc(url)}');background-size:cover;background-position:center`:`background:linear-gradient(145deg,${c},${shade(c,-22)})`;
-    stars+=`<span class="wt-star ${act?'pub-link':''}" ${act} title="${esc(p.m.name)}" style="left:${p.x}%;top:${p.y}%;${bg}">${url?"":initials(p.m.name)}</span>`; });
-  return `<div class="wt-constel">${links}${stars}</div>`;
-}
-/* Fila de Almas (avatar + nombre) bajo la constelación — clic para visitar. */
-function constelChips(arr){
-  const top=(arr||[]).filter(m=>m && m.id).slice(0,8);
-  if(!top.length) return "";
-  return `<div class="constel-names">${top.map(m=>{
-    const visit=(liveMode()&&!m.live)?`data-pub="${m.id}"`:"";
-    return `<button class="constel-chip ${visit?'pub-link':''}" ${visit}>${cAvatar(m,"sm")}<span>${esc((m.name||"").split(" ")[0])}</span></button>`;
-  }).join("")}</div>`;
-}
-/* Monta el Árbol Vivo y enlaza el Estado del Mundo con el DOM (en vivo). */
-function updateWtDom(s){
-  const set=(id,v)=>{ const el=document.getElementById(id); if(el) el.textContent=v; };
-  set("wtEnergy", Math.round(s.energy).toLocaleString("es-CL"));
-  set("wtEssN", Math.round(s.energy).toLocaleString("es-CL"));
-  set("wtEssTier", s.essenceTier);
-  const st=document.getElementById("wtState");
-  if(st){ st.querySelector(".lbl").textContent=s.world_label; st.querySelector(".sub").textContent=s.world_sub; st.querySelector(".glyph").textContent=WT_GLYPH[s.world_state]||"○"; }
-  const ph=document.getElementById("wtPhenom");
-  if(ph){ if(s.phenomenon){ ph.classList.remove("hidden"); set("wtPhenomN",s.phenomenon); set("wtPhenomD",PHENOM_DESC[s.phenomenon]||""); } else ph.classList.add("hidden"); }
-  const lat=document.getElementById("wtLatido");
-  if(lat && s.events && s.events[0]) lat.textContent="Último latido — "+s.events[0].description;
-}
-function initWorldTreeView(){
-  if(!window.WorldTree) return;
-  const canvas=document.getElementById("worldTreeCanvas"); if(!canvas) return;
-  const n = state.cloudSoulsCount!=null ? state.cloudSoulsCount : roster().length;
-  try{ WorldTree.hydrate({almas:n}); }catch(e){}
-  WorldTree.mount(canvas);
-  if(!state._wtBound){ state._wtBound=true; WorldTree.onChange(updateWtDom); }
-  updateWtDom(WorldTree.snapshot());
-}
-/* ===========================================================
-   RITUAL DEL ECO — una vez al día por Alma.
-   El Ritual ya no es un botón vacío: es subir una Huella (post)
-   sobre lo que creaste esta semana. Se publica en el Muro,
-   enciende el Árbol y solo puede hacerse una vez por día.
-   =========================================================== */
-function ritualKey(a){ return "anima_ritual_"+(a.almaId||a.id||"guest")+"_"+new Date().toISOString().slice(0,10); }
-function ritualDoneToday(a){ try{ return localStorage.getItem(ritualKey(a))==="1"; }catch(e){ return false; } }
-function doRitual(kind){
-  const a=me(); if(!a.live){ alert("Entra a tu Alma para participar en el Ritual."); return; }
-  if(ritualDoneToday(a)){ toast("🜂 Ya encendiste la vela hoy. Vuelve mañana."); return; }
-  document.getElementById("ritualBody").value="";
-  document.getElementById("ritualTitle").value="";
-  document.getElementById("ritualMsg").textContent="";
-  const ri=document.getElementById("ritualImg"); if(ri) ri.value="";
-  const rp=document.getElementById("prev_ritualImg"); if(rp){ rp.style.backgroundImage=""; rp.textContent=""; rp.classList.remove("has"); rp.hidden=true; }
-  const rh=document.getElementById("up_ritualImg"); if(rh) rh.textContent="";
-  document.getElementById("ritualModal").classList.add("open");
-  setTimeout(()=>{ const t=document.getElementById("ritualBody"); if(t) t.focus(); },120);
-}
-function closeRitual(){ document.getElementById("ritualModal").classList.remove("open"); }
-async function sendRitual(){
-  const a=me(); if(!a.live){ alert("Entra a tu Alma para participar en el Ritual."); return; }
-  if(ritualDoneToday(a)){ closeRitual(); toast("🜂 Ya encendiste la vela hoy."); renderView(); return; }
-  const body=document.getElementById("ritualBody").value.trim();
-  const title=(document.getElementById("ritualTitle").value.trim())||"Mi Huella de la semana";
-  const image_url=(document.getElementById("ritualImg")||{}).value||"";
-  const msg=document.getElementById("ritualMsg");
-  if(!body && !image_url){ msg.textContent="Cuenta qué creaste esta semana (o sube una foto) para encender la vela."; return; }
-  msg.textContent="Encendiendo la vela…";
-  try{
-    await Cloud.insertRow("posts",{ author_alma_id:a.almaId, kind:"ritual", title, body, image_url:image_url||null });
-    try{ localStorage.setItem(ritualKey(a),"1"); }catch(e){}
-    if(window.WorldTree){ WorldTree.onRitual({ almaName:a.name, country:a.country }); WorldTree.onHuella({ almaName:a.name, branch:branchOf(a), country:a.country, targetId:a.almaId }); }
-    await grantEsencia(20,"Ritual del Eco",{silent:true});
-    const nick=(a.name||"Alma").split(" ")[0];
-    Cloud.emitEcho("ritual","🜂 "+nick+" completó el Ritual del Eco").catch(()=>{});
-    try{ Cloud.logTimeline("huella","Ritual del Eco",title); }catch(e){}
-    await loadPosts();
-    closeRitual(); renderView();
-    toast("🜂 El Árbol resonó con tu Huella.");
-  }catch(e){ msg.textContent="No se pudo completar el Ritual: "+(e.message||e); }
 }
 /* Aviso breve y suave (no satura la pantalla). */
 function toast(msg){
@@ -3218,30 +2655,6 @@ async function rewardDaily(key, amount, reason){
   await grantEsencia(amount, reason);
   return true;
 }
-/* Resumen general del Mundo (clanes, santuarios, panorama). Acceso restringido. */
-function worldSummaryCard(list){
-  const clanes=[...new Set(list.map(x=>x.clan).filter(Boolean))];
-  const santuarios=[...new Set(list.map(x=>x.santuario).filter(Boolean))];
-  const clanRows=clanes.length?clanes.map(c=>{ const mem=list.filter(x=>x.clan===c); const s=mem.find(x=>x.santuario)?mem.find(x=>x.santuario).santuario:null;
-      return `<div class="country-row"><span>❂ ${esc(c)}${s?` <small class="muted">· 🜁 ${esc(s)}</small>`:""}</span><b>${mem.length}</b></div>`;}).join("")
-    :`<p class="muted" style="font-size:13px">Aún no hay Clanes.</p>`;
-  const santRows=santuarios.length?santuarios.map(s=>{ const mem=list.filter(x=>x.santuario===s); const cl=[...new Set(mem.map(x=>x.clan).filter(Boolean))];
-      return `<div class="country-row"><span>🜁 ${esc(s)} <small class="muted">· ${cl.length} clan(es)</small></span><b>${mem.length}</b></div>`;}).join("")
-    :`<p class="muted" style="font-size:13px">Aún no hay Santuarios.</p>`;
-  return `<div class="card s12" style="border:1px solid rgba(208,170,99,.4)">
-    <div class="section-title"><h2>🌍 Resumen del Mundo</h2><div class="spacer"></div><span class="pill gold">Acceso restringido</span></div>
-    <div class="grid" style="gap:14px;margin-top:4px">
-      <div class="s3"><div class="stat"><span class="num">${list.length}</span><span class="lbl">Almas</span></div></div>
-      <div class="s3"><div class="stat"><span class="num">${clanes.length}</span><span class="lbl">Clanes</span></div></div>
-      <div class="s3"><div class="stat"><span class="num">${santuarios.length}</span><span class="lbl">Santuarios</span></div></div>
-      <div class="s3"><div class="stat"><span class="num">${list.filter(x=>x.country).length}</span><span class="lbl">Almas con país</span></div></div>
-    </div>
-    <div class="grid" style="gap:14px;margin-top:14px">
-      <div class="s6"><div class="section-title"><h2 style="font-size:15px">Clanes</h2></div><div class="country-rows">${clanRows}</div></div>
-      <div class="s6"><div class="section-title"><h2 style="font-size:15px">Santuarios</h2></div><div class="country-rows">${santRows}</div></div>
-    </div>
-  </div>`;
-}
 async function loadPosts(){ if(!Cloud.enabled) return; try{ state.cloudPosts=await Cloud.posts(); await loadPostSparks(); await loadCommentCounts(); if(state.view==="comunidad") renderView(); }catch(e){} }
 /* Filtro del muro por categoría — muestra/oculta sin re-render (no pierde texto). */
 function applyWallFilter(cat){
@@ -3317,37 +2730,6 @@ async function doFollow(id){
     if(state.view==="comunidad"||state.view==="mundo") renderView();
   }catch(e){ alert("No se pudo vincular: "+(e.message||e)); }
 }
-/* ===========================================================
-   CRÓNICA — registro minimalista de integraciones y mejoras de ANIMA.
-   Lectura pública; el Creador publica entradas. Scroll, como los Ecos.
-   =========================================================== */
-function vCronica(a){
-  if(!Cloud.enabled){ return `<div class="grid"><div class="card s12"><p class="muted">La Crónica vive en la nube.</p></div></div>`; }
-  if(state.cloudChangelog==null){ loadChangelog(); return `<div class="grid"><div class="card s12"><p class="muted">Cargando la Crónica…</p></div></div>`; }
-  const list=state.cloudChangelog||[]; const creator=isCreator && !state.viewAs;
-  const composer = creator ? `<div class="card s12"><div class="section-title"><h2 style="font-size:15px">Publicar en la Crónica</h2></div>
-      <div class="field"><input id="chTitle" placeholder="Título de la actualización"></div>
-      <div class="field"><textarea id="chBody" rows="2" placeholder="Qué cambió o mejoró…"></textarea></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="chTag" placeholder="Etiqueta (opcional): Mundo, Identidad…" style="flex:1;min-width:160px"><button class="btn" id="chSend">Publicar</button></div>
-      <div id="chMsg" class="muted" style="font-size:12px;margin-top:8px;min-height:14px"></div></div>` : "";
-  const feed = list.length
-    ? `<div class="cronica-feed">${list.map(c=>{ const d=new Date(c.created_at); const day=isNaN(d)?"":d.toLocaleDateString("es-CL",{day:"numeric",month:"short",year:"numeric"});
-        return `<div class="cronica-item"><span class="cronica-dot">✦</span>
-          <div class="grow"><div class="cronica-head"><b>${esc(c.title)}</b>${c.tag?`<span class="pill">${esc(c.tag)}</span>`:""}<small class="muted">${esc(day)}</small></div>
-          ${c.body?`<p class="muted" style="margin:4px 0 0">${esc(c.body)}</p>`:""}</div>
-          ${creator?`<button class="ia danger" data-chdel="${c.id}" title="Eliminar">✕</button>`:""}</div>`;
-      }).join("")}</div>`
-    : `<p class="muted" style="font-size:13px">Aún no hay entradas. Pronto verás aquí lo que vamos integrando y mejorando.</p>`;
-  return `<div class="grid">${composer}
-    <div class="card s12"><div class="section-title"><h2>Crónica de ANIMA</h2><div class="spacer"></div><span class="pill gold">${list.length}</span></div>
-      <p class="muted" style="font-size:12.5px;margin:-4px 0 12px">El registro vivo de ANIMA: lo que vamos integrando y mejorando, para que tu Alma esté al tanto.</p>
-      ${feed}</div></div>`;
-}
-async function loadChangelog(){
-  if(!Cloud.enabled){ state.cloudChangelog=[]; return; }
-  try{ state.cloudChangelog=await Cloud.changelog(); }catch(e){ state.cloudChangelog=[]; }
-  if(state.view==="cronica") renderView();
-}
 async function publishChangelog(){
   if(!isCreator) return; const msg=document.getElementById("chMsg");
   const title=(document.getElementById("chTitle").value||"").trim();
@@ -3362,26 +2744,6 @@ async function deleteChangelogEntry(id){
   if(!isCreator) return; if(!confirm("¿Eliminar esta entrada de la Crónica?")) return;
   try{ await Cloud.deleteChangelog(id); state.cloudChangelog=(state.cloudChangelog||[]).filter(c=>c.id!==id); renderView(); }
   catch(e){ alert("No se pudo eliminar: "+(e.message||e)); }
-}
-async function loadCommunityExtras(){
-  if(!Cloud.enabled){ state.cloudEcos=[]; return; }
-  // Independientes: un fallo en el conteo no debe dejar los Ecos vacíos.
-  try{ state.cloudEcos = await Cloud.echoes(12) || []; }catch(e){ if(state.cloudEcos==null) state.cloudEcos=[]; }
-  try{ const c = await Cloud.soulsCount(); if(c!=null) state.cloudSoulsCount=c; }catch(e){}
-  ensureEcoRealtime();
-  if(state.view==="comunidad"||state.view==="mundo") renderView();
-}
-/* Ecos en vivo: un solo canal para toda la sesión. */
-function ensureEcoRealtime(){
-  if(window.__ecoSub) return;
-  window.__ecoSub = Cloud.subscribeEchoes(function(eco){
-    if(!eco) return;
-    const cur = state.cloudEcos || [];
-    if(cur.some(e=>e.id===eco.id)) return;
-    state.cloudEcos = [eco, ...cur].slice(0,30);
-    if(eco.kind==="despertar" && state.cloudSoulsCount!=null) state.cloudSoulsCount++;
-    if(state.view==="comunidad"||state.view==="mundo") renderView();
-  });
 }
 async function sendPost(){
   const a=me(); if(!a.live){ alert("Entra a tu Alma para publicar."); return; }
@@ -3456,151 +2818,10 @@ async function sendComment(postId){
     loadComments(postId); }catch(e){ alert("No se pudo comentar: "+(e.message||e)); }
 }
 function closePost(){ document.getElementById("postModal").classList.remove("open"); }
-function almaMini(m){
-  const act=(liveMode()&&!m.live)?`data-pub="${m.id}"`:`data-alma="${m.id}"`;
-  return `<div class="card alma-card" ${act}>${avatarHTML(m,"lg")}
-    <b style="display:block;letter-spacing:-.02em">${esc(m.name)}</b><small class="muted">${esc(m.role||"")}</small>
-    <div class="muted" style="font-size:11px;margin-top:8px">${esc(m.country||"")}</div></div>`;
-}
 
-/* ===========================================================
-   CRONOLOGÍA DEL ALMA (Alpha 2026) — "Porque ANIMA recordará."
-   =========================================================== */
-const TL_ICON = { despertar:"✦", obra:"▦", huella:"▦", nivel:"⤴", insignia:"✷", eco:"◎" };
-function vCronologia(a){
-  if(!a.live){ return `<div class="grid"><div class="card s12"><p class="muted">Entra a tu Alma en la nube para ver tu Cronología.</p></div></div>`; }
-  const tl = state.cloudTimeline;
-  if(tl==null){ loadTimeline(); return `<div class="grid"><div class="card s12"><p class="muted">Cargando tu historia…</p></div></div>`; }
-  const body = tl.length
-    ? `<div class="tl-soul">${tl.map(e=>{
-        const d=new Date(e.created_at); const day=isNaN(d)?"":d.toLocaleDateString("es-CL",{day:"numeric",month:"long"});
-        return `<div class="tl-node"><span class="tl-glyph">${TL_ICON[e.event_type]||"·"}</span>
-          <div class="tl-body"><b>${esc(e.title)}</b>${e.description?`<p class="muted" style="margin:2px 0 0;font-size:13px">${esc(e.description)}</p>`:""}
-          <small class="muted" style="display:block;margin-top:3px">${esc(day)}</small></div></div>`;
-      }).join("")}</div>`
-    : `<p class="muted">Tu historia empieza ahora. Cada hito quedará escrito aquí.</p>`;
-  return `<div class="grid"><div class="card s12">
-    <div class="section-title"><h2>La memoria de tu Alma</h2><div class="spacer"></div><span class="pill">${tl.length} recuerdo${tl.length===1?"":"s"}</span></div>
-    ${body}</div></div>`;
-}
-async function loadTimeline(){ if(!Cloud.enabled) return; try{ state.cloudTimeline=await Cloud.timeline(); if(state.view==="cronologia") renderView(); }catch(e){ state.cloudTimeline=[]; } }
 
-/* ===========================================================
-   INSIGNIAS SECRETAS (Alpha 2026) — "No se anuncian. Se descubren."
-   =========================================================== */
-function vInsignias(a){
-  if(!a.live){ return `<div class="grid"><div class="card s12"><p class="muted">Entra a tu Alma en la nube para descubrir tus Insignias.</p></div></div>`; }
-  if(state.cloudBadges==null){ loadBadges(); return `<div class="grid"><div class="card s12"><p class="muted">Buscando tus insignias…</p></div></div>`; }
-  const cat = state.badgeCatalog||[]; const earned = state.cloudBadges||[];
-  const earnedSet = new Set(earned.map(b=>b.code));
-  const earnedAt = c => { const r=earned.find(b=>b.code===c); return r?new Date(r.earned_at).toLocaleDateString("es-CL",{day:"numeric",month:"long"}):""; };
-  // Orden: descubiertas primero; el resto, misterio.
-  const cards = cat.slice().sort((x,y)=> (earnedSet.has(y.code)?1:0)-(earnedSet.has(x.code)?1:0)).map(b=>{
-    const has=earnedSet.has(b.code);
-    if(has) return `<div class="badge-card on"><span class="badge-glyph">${esc(b.glyph||"✦")}</span>
-        <b>${esc(b.name)}</b><small class="muted">${esc(b.description||"")}</small><small class="badge-when">Descubierta · ${esc(earnedAt(b.code))}</small></div>`;
-    if(b.secret) return `<div class="badge-card off secret"><span class="badge-glyph">✦</span><b>Insignia secreta</b><small class="muted">Sigue creando para descubrirla.</small></div>`;
-    return `<div class="badge-card off"><span class="badge-glyph">${esc(b.glyph||"✦")}</span><b>${esc(b.name)}</b><small class="muted">${esc(b.description||"")}</small></div>`;
-  }).join("");
-  return `<div class="grid"><div class="card s12">
-    <div class="section-title"><h2>Tus Insignias</h2><div class="spacer"></div><span class="pill ${earned.length?'gold':''}">${earned.length} de ${cat.length}</span></div>
-    <p class="muted" style="margin:-4px 0 14px;font-size:13px">No se anuncian todas. Algunas esperan a ser descubiertas.</p>
-    <div class="badge-grid">${cards}</div></div></div>`;
-}
-async function loadBadges(){
-  if(!Cloud.enabled){ state.cloudBadges=[]; return; }
-  try{ const r=await Promise.all([Cloud.badgeCatalog(),Cloud.myBadges()]); state.badgeCatalog=r[0]; state.cloudBadges=r[1]; if(state.view==="insignias"||state.view==="estadisticas") renderView(); }
-  catch(e){ state.cloudBadges=[]; }
-}
 
-/* ===========================================================
-   ESTADÍSTICAS (Alpha 2026) — "La huella de tu Alma, en números."
-   Se abre en HUELLA. Mide lo que el Alma ha creado y recibido.
-   =========================================================== */
-function vEstadisticas(a){
-  // Carga diferida de insignias y cronología para los conteos.
-  if(a.live){ if(state.cloudBadges==null) loadBadges(); if(state.cloudTimeline==null) loadTimeline(); }
-  const works=(a.portfolio||[]).length, projT=(a.projects||[]).length;
-  const projA=(a.projects||[]).filter(x=>x.st==="En curso"||x.st==="En producción").length;
-  const mem=(a.memories||[]).length, hitos=(a.trajectory||[]).length, lib=(a.library||[]).length;
-  const badges=(state.cloudBadges||[]).length, recuerdos=(state.cloudTimeline||[]).length;
-  const days=a.created_at?Math.max(1,Math.floor((Date.now()-new Date(a.created_at).getTime())/86400000)):null;
-  const stat=(n,l,c)=>`<div class="card s3"><div class="stat"><span class="num"${c?` style="color:${c}"`:''}>${n}</span><span class="lbl">${l}</span></div></div>`;
-  // Proyectos por estado.
-  const byStatus={}; (a.projects||[]).forEach(x=>{ const s=x.st||"Sin estado"; byStatus[s]=(byStatus[s]||0)+1; });
-  const statusRows=Object.keys(byStatus).length?Object.entries(byStatus).sort((x,y)=>y[1]-x[1])
-      .map(([s,n])=>`<div class="country-row"><span>${esc(s)}</span><b>${n}</b></div>`).join("")
-    :`<p class="muted" style="font-size:13px">Aún no registras trabajos.</p>`;
-  return `<div class="grid">
-    <div class="card s12" style="background:linear-gradient(145deg,rgba(208,170,99,.14),rgba(255,255,255,.7))">
-      <span class="pill gold">✦ ${(a.xp||0).toLocaleString("es-CL")} Esencia</span>
-      <h2 style="font-size:24px;letter-spacing:-.04em;margin:10px 0 4px">La huella de tu Alma</h2>
-      <div class="muted" style="font-size:12.5px">Todo lo que registras aquí suma Esencia${days?` · ${days} día${days===1?"":"s"} en ANIMA`:""}</div>
-    </div>
-    ${stat((a.sparks||0).toLocaleString("es-CL"),"Chispas","var(--gold-deep)")}
-    ${stat(works,"Obras")}
-    ${stat(projA+"/"+projT,"Proyectos activos")}
-    ${stat(recuerdos,"Recuerdos")}
-    ${stat(mem,"Memorias")}
-    ${stat(hitos,"Hitos")}
-    ${stat(lib,"Biblioteca")}
-    ${stat(badges,"Insignias","var(--gold-deep)")}
-    <div class="card s7"><div class="section-title"><h2>Trabajos por estado</h2></div><div class="country-rows">${statusRows}</div></div>
-    <div class="card s5"><div class="section-title"><h2>Tu pulso</h2></div>
-      <p class="muted" style="font-size:13px;line-height:1.6">Cada obra, memoria e hito que registras suma Esencia: es la cuenta de tu actividad en ANIMA STUDIO, no un rango. Lo que abre ventanas es tu plan.</p>
-      ${a.live?"":`<p class="muted" style="font-size:12px">Entra a tu Alma en la nube para contar tus insignias y recuerdos.</p>`}</div>
-    ${a.live?vinculosPanel(a):""}
-  </div>`;
-}
-/* Panel de Vínculos del Alma: a quién vincula, quién la vincula y sus Constelaciones. */
-function vinculosPanel(a){
-  const fW=state.following, fR=state.followers;
-  if(!fW || !fR){ loadFollows().then(()=>{ if(state.view==="estadisticas") renderView(); }); }
-  const followingN=fW?fW.size:0, followersN=fR?fR.size:0;
-  const mutualIds=(fW&&fR)?[...fW].filter(id=>fR.has(id)):[];
-  const mutualAlmas=(state.cloudAlmas||[]).filter(m=>mutualIds.indexOf(m.id)>-1);
-  const chips=mutualAlmas.length
-    ? `<div class="constel-names" style="margin-top:14px">${mutualAlmas.slice(0,12).map(m=>`<button class="constel-chip pub-link" data-pub="${m.id}">${cAvatar(m,"sm")}<span>${esc((m.name||"").split(" ")[0])}</span></button>`).join("")}</div>`
-    : `<p class="muted" style="font-size:13px;margin-top:10px">Aún no tienes Constelaciones. Visita otras Almas y vincúlate; si te vinculan de vuelta, nace una Constelación.</p>`;
-  return `<div class="card s12"><div class="section-title"><h2 style="font-size:16px">Tus Vínculos</h2><div class="spacer"></div><span class="pill gold">${mutualIds.length} Constelación${mutualIds.length===1?"":"es"}</span></div>
-    <div class="vinc-stats">
-      <div><div class="num">${followingN}</div><span class="lbl">Vinculas</span></div>
-      <div><div class="num">${followersN}</div><span class="lbl">Te vinculan</span></div>
-      <div><div class="num" style="color:var(--gold-deep)">${mutualIds.length}</div><span class="lbl">Constelaciones</span></div>
-    </div>${chips}</div>`;
-}
 
-/* ===========================================================
-   VISIBILIDAD (Alpha 2026) — "Tú decides qué ve el mundo."
-   Se abre en HUELLA. Centraliza el portafolio público y qué
-   secciones se muestran a las demás Almas (almas.visibility).
-   =========================================================== */
-function visOn(a,k,def){ const v=a.visibility||{}; return (k==="public")?(v.public!==false):(v[k]!==false&&(def!==false)); }
-function vVisibilidad(a){
-  if(!a.live) return `<div class="grid"><div class="card s12"><span class="pill gold">Visibilidad</span><h2 style="margin:8px 0;letter-spacing:-.03em">Entra a tu Alma</h2><p class="muted" style="max-width:600px">Para decidir qué muestra tu Alma al mundo, entra a tu Alma en la nube.</p></div></div>`;
-  const pub=visOn(a,"public");
-  const sw=(k,label,desc)=>{ const on=(k==="public")?pub:visOn(a,k);
-    return `<div class="row" style="align-items:flex-start"><div class="grow"><b>${label}</b><br><small class="muted">${desc}</small></div>
-      <button class="pf-pubtoggle ${on?'on':''}" data-vistoggle="${k}"><span class="toggle ${on?'on':''}"></span>${on?'Visible':'Oculto'}</button></div>`; };
-  const link = pub ? `<div class="row"><div class="grow"><b>Tu enlace público</b><br><small class="muted">Compártelo: muestra solo tu cara pública.</small></div>
-      <a class="btn ghost sm" href="portfolio.html?alma=${a.almaId}" target="_blank" rel="noopener">Ver público ↗</a></div>` : "";
-  return `<div class="grid">
-    <div class="card s12" style="background:linear-gradient(145deg,rgba(208,170,99,.14),rgba(255,255,255,.7))">
-      <span class="pill gold">👁 Visibilidad</span>
-      <h2 style="font-size:24px;letter-spacing:-.04em;margin:10px 0 4px">Tú decides qué ve el mundo</h2>
-      <p class="muted" style="max-width:640px">Tu portafolio es <b>público por defecto</b> para que el mundo descubra tus obras (y aparezcan en Huellas Errantes). Puedes hacerlo privado cuando quieras. Tu Raíz, memorias, proyectos y agenda <b>nunca</b> se muestran.</p></div>
-    <div class="card s12"><div class="section-title"><h2>Portafolio público</h2></div>
-      ${sw("public","Portafolio público","Público por defecto: otras Almas y visitantes pueden ver tus obras. Apágalo para mantenerlo privado.")}
-      ${link}</div>
-    <div class="card s12"><div class="section-title"><h2>¿Qué se muestra en tu cara pública?</h2></div>
-      ${sw("bio","Sobre mí","Tu biografía.")}
-      ${sw("tags","Servicios / etiquetas","Tus disciplinas y servicios.")}
-      ${sw("trajectory","Trayectoria","Tus hitos y trayectoria.")}
-      ${sw("portfolio","Obras","Las obras de tu portafolio.")}
-      ${sw("links","Enlaces","Sitio, redes y tienda.")}
-      <p class="muted" style="font-size:12px;margin-top:10px">Estas opciones afectan únicamente tu portafolio público.</p></div>
-  </div>`;
-}
 async function toggleVisibility(key){
   const a=me(); if(!a.live) return;
   a.visibility=a.visibility||{};
@@ -3611,44 +2832,6 @@ async function toggleVisibility(key){
   save(); renderView();
 }
 
-/* ===========================================================
-   CONSEJO DE ALMAS (Alpha 2026) — proponer y votar.
-   "Las primeras Almas ayudaron a escribir la historia de ANIMA."
-   =========================================================== */
-function vConsejo(a){
-  const can = a.council || (isCreator && !state.viewAs);
-  const intro = `<div class="card s12">
-    <div class="section-title"><h2>⚖ Consejo de Almas</h2><div class="spacer"></div>
-      <span class="pill gold">✦ Alma Fundadora</span></div>
-    <p class="muted" style="margin:0">Las primeras 50 Almas proponen funciones, votan cambios y eligen el rumbo de ANIMA.</p></div>`;
-  const form = can ? `<div class="card s12">
-      <div class="section-title"><h2>Proponer una idea</h2></div>
-      <div class="field"><input id="propTitle" placeholder="Título de la propuesta"></div>
-      <div class="field"><textarea id="propBody" rows="2" placeholder="¿Qué deberíamos construir o cambiar en ANIMA?"></textarea></div>
-      <button class="btn gold" id="propSend">Proponer al Consejo</button></div>` : "";
-  const props = state.cloudProposals;
-  let list;
-  if(props==null){ loadProposals(); list = `<div class="card s12"><p class="muted">Cargando propuestas…</p></div>`; }
-  else if(!props.length){ list = `<div class="card s12"><p class="muted">Aún no hay propuestas. ${can?"Sé la primera Alma en proponer.":""}</p></div>`; }
-  else {
-    list = props.map(p=>{
-      const fav=p.favor||0, con=p.contra||0, mine=p.my_vote||0;
-      const d=new Date(p.created_at); const day=isNaN(d)?"":d.toLocaleDateString("es-CL",{day:"numeric",month:"long"});
-      const voteBtns = can ? `<div class="prop-vote">
-          <button class="btn sm ${mine>0?'gold':'secondary'}" data-vote="${p.id}" data-val="1">▲ A favor · ${fav}</button>
-          <button class="btn sm ${mine<0?'gold':'secondary'}" data-vote="${p.id}" data-val="-1">▼ En contra · ${con}</button>
-        </div>` : `<div class="prop-vote muted" style="font-size:12.5px">A favor ${fav} · En contra ${con}</div>`;
-      return `<div class="card s12 prop-card">
-        <div class="section-title"><h2 style="font-size:17px">${esc(p.title)}</h2><div class="spacer"></div>
-          <span class="pill ${p.status==='abierta'?'':'gold'}">${esc(p.status)}</span></div>
-        ${p.description?`<p style="margin:2px 0 10px">${esc(p.description)}</p>`:""}
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
-          ${voteBtns}<small class="muted">${esc(day)}</small></div></div>`;
-    }).join("");
-  }
-  return `<div class="grid">${intro}${form}${list}</div>`;
-}
-async function loadProposals(){ if(!Cloud.enabled){ state.cloudProposals=[]; return; } try{ state.cloudProposals=await Cloud.proposals(); if(state.view==="consejo") renderView(); }catch(e){ state.cloudProposals=[]; } }
 async function sendProposal(){
   const a=me(); if(!(a.council||isCreator)){ alert("Solo el Consejo de Almas puede proponer."); return; }
   const title=(document.getElementById("propTitle")||{}).value, body=(document.getElementById("propBody")||{}).value;
@@ -4736,9 +3919,9 @@ async function updateRecordRow(cfg, id, v){
     return await Cloud.updateRow("projects", id, basicProjectRow(v));
   }
 }
-function openRecord(kind, idx=null){
+function openRecord(kind, idx=null, prefill=null){
   const cfg=EDITORS[kind]; if(!cfg) return; recordCtx={kind,idx};
-  const a=me(); const item=(idx!=null)?cfg.get(a)[idx]:{};
+  const a=me(); const item=(idx!=null)?cfg.get(a)[idx]:Object.assign({}, prefill||{});
   if(kind==="proyecto" && idx==null){
     item.context=state.projectContext || "Personal";
     item.owner=item.context==="Clan" ? (a.clan||"") : item.context==="Santuario" ? (a.santuario||"") : "Mi Taller";
@@ -4961,65 +4144,6 @@ function exportPDF(){
   window.print();
 }
 
-/* ===========================================================
-   LUMBRE — motor agente local
-   =========================================================== */
-function renderLumbre(){
-  const a=me();
-  document.getElementById("lumbreMode").innerHTML=LUMBRE_MODES.map(m=>`<div class="mode ${state.lumbreMode===m.key?'on':''}" data-mode="${m.key}"><b>${m.name}</b><small>${m.desc}</small></div>`).join("");
-  const body=document.getElementById("lumbreChat");
-  const intro=`<div class="msg lum"><b>LUMBRE</b><br>Soy el motor de ANIMA para <b>${esc(a.name)}</b>. Modo: <b>${modeName()}</b>. Pregúntame por Raíz, proyectos, trayectoria o pídeme sugerencias.</div>`;
-  body.innerHTML=intro+state.chat.map(m=>`<div class="msg ${m.role==='you'?'you':'lum'}">${m.role==='lum'?'<b>LUMBRE</b><br>':''}${m.text}</div>`).join("");
-  body.scrollTop=body.scrollHeight;
-  renderLumbreAdminBar();
-}
-/* LUMBRE · ADMIN (Etapa 1): indicador + conexión al Vault de Obsidian.
-   Solo se muestra si LumbrePermissions.canUseRealLumbre() — para cualquier
-   otra Alma el drawer queda exactamente igual que siempre. */
-function renderLumbreAdminBar(){
-  const sub=document.getElementById("lumbreSubtitle"), bar=document.getElementById("lumbreAdminBar");
-  if(!sub || !bar) return;
-  const admin = (typeof LumbrePermissions!=="undefined") && LumbrePermissions.canUseRealLumbre();
-  if(!admin){ sub.textContent="Motor agente · 100% local por defecto"; bar.style.display="none"; bar.innerHTML=""; return; }
-  sub.textContent="LUMBRE · ADMIN";
-  const connected=(typeof ObsidianService!=="undefined") && ObsidianService.isConnected();
-  bar.style.display="block";
-  bar.innerHTML=`<button class="btn ghost sm" id="lumbreObsidianBtn">${connected?"✦ Vault conectado":"Conectar Vault de Obsidian"}</button>`;
-}
-async function connectObsidianVault(){
-  try{
-    await ObsidianService.connect();
-    renderLumbreAdminBar();
-  }catch(e){ alert(e.message||"No se pudo conectar el Vault."); }
-}
-const modeName=()=>(LUMBRE_MODES.find(m=>m.key===state.lumbreMode)||{}).name;
-function lumbreAsk(q){
-  state.chat.push({role:"you",text:esc(q)});
-  const realLumbre=(typeof LumbrePermissions!=="undefined") && LumbrePermissions.canUseRealLumbre() && state.lumbreMode==="CLOUD";
-  if(!realLumbre){ state.chat.push({role:"lum",text:lumbreThink(q)}); save(); renderLumbre(); return; }
-  state.chat.push({role:"lum",text:"…"});
-  const slot=state.chat.length-1;
-  save(); renderLumbre();
-  LumbreAgent.ask(q).then(answer=>{
-    state.chat[slot]={role:"lum",text:answer}; save(); renderLumbre();
-  }).catch(()=>{
-    state.chat[slot]={role:"lum",text:lumbreThink(q)}; save(); renderLumbre();
-  });
-}
-function lumbreThink(q){
-  const a=me(), t=q.toLowerCase();
-  if(state.lumbreMode==="OFF") return "Estoy en modo <b>OFF</b>: solo organización manual. Actívame en Básico, IA Local o IA Conectada.";
-  const inc=sum(rootIncome(a)), exp=sum(a.finance.expense), ai=(state.lumbreMode==="LOCAL"||state.lumbreMode==="CLOUD");
-  if(/finanz|ingreso|egreso|ganan|plata|dinero|gast|ra[ií]z/.test(t)){ const m=exp>inc*0.7?" Tus egresos son altos respecto a tus pagos recibidos.":" Tu margen está sano."; return `Raíz: abonos/pagos ${money(inc)}, egresos ${money(exp)}, <b>ganancia ${money(inc-exp)}</b>.${ai?m:""}`; }
-  if(/cotiz|presupuesto|precio/.test(t)) return `Abre el <b>Cotizador</b> para armar un presupuesto profesional y exportarlo en PDF. ${ai?"Puedo sugerir precios según tus proyectos anteriores.":""}`;
-  if(/proyect|trabajo|encargo/.test(t)){ const act=a.projects.filter(p=>p.st==="En curso"); const s=ai&&act[0]?` Enfócate en "${esc(act[0].t)}" (${act[0].pct}%).`:""; return `Tienes ${act.length} proyecto(s) en curso de ${a.projects.length}.${s}`; }
-  if(/trayectoria|historia|hito/.test(t)){ const l=a.trajectory[a.trajectory.length-1]; return l?`Tu último hito: <b>${esc(l.t)}</b> (${esc(l.y)}).`:"Aún no tienes hitos. Agrega el primero en Trayectoria."; }
-  if(/portafolio|obra/.test(t)) return `Tu portafolio tiene ${a.portfolio.length} obras.`;
-  if(/nivel|xp|esencia|progreso|actividad/.test(t)){ const det=esenciaResumen(esenciaLedger(a).slice(0,3)); return `Llevas <b>${(a.xp||0).toLocaleString("es-CL")} Esencia</b>: la cuenta de lo que has registrado aquí${det?` — ${det}`:""}. No abre ventanas; eso lo decide tu plan.`; }
-  if(/resumen|reporte/.test(t)) return `Resumen: ${a.projects.filter(p=>p.st==="En curso").length} proyectos activos · ganancia ${money(inc-exp)} · ${a.memories.length} memorias · ${(a.xp||0).toLocaleString("es-CL")} Esencia.`;
-  if(/hola|hey|buenas/.test(t)) return `Hola, ${esc(a.name.split(" ")[0])}. ¿Reviso tu Raíz, tus proyectos o tu actividad?`;
-  return ai?`Puedo ayudarte con Raíz, cotizaciones, proyectos, trayectoria y reportes.`:"En modo Básico organizo Raíz, proyectos, documentos y portafolio.";
-}
 
 /* ===========================================================
    AUTH (Supabase)
@@ -5070,11 +4194,13 @@ async function loadMyAlma(){
   try{ state.cloudQuotes=await Cloud.quotes(row.id); }catch(e){ state.cloudQuotes=[]; }
   try{ const p=await Cloud.getPrefs(row.id); if(p) localStorage.setItem("anima_cfg_"+row.id, JSON.stringify(p)); }catch(e){}
   state.almas=[a];   // tu Alma viva, limpia (las de muestra no se mezclan)
-  state.currentId=a.id; state.view="mialma"; state.chat=[];
+  state.currentId=a.id; state.view="hoy";
   const volver=retomarPantalla();   // recargar deja en la misma pantalla, no en Mi Alma
   renderAll();
   if(volver) volver();
-  if(typeof avDeepLink==="function") avDeepLink();      // venir tocando una notificación
+  // Venir tocando una notificación: el aviso puede abrir un pedido de la tienda,
+  // que vive en los paneles de negocio, así que se espera a que estén.
+  if(typeof avDeepLink==="function"){ if(/[?&]ir=/.test(location.search)) cargarNegocio().then(avDeepLink); }
   if(typeof avCargar==="function") avCargar();          // estado de los avisos en este dispositivo
   // Experiencia: carga montos y otorga Esencia de bienvenida + ingreso diario.
   await loadRewardConfig();
@@ -5162,6 +4288,7 @@ function renderAlmaMenu(){
 
   /* Dónde entro */
   items.push(`<button class="apop-item" data-almago="mialma">✦ Mi Alma</button>`);
+  items.push(`<button class="apop-item" data-almago="portafolio">▦ Portafolio</button>`);
   if(planAllows("clanpanel")) items.push(`<button class="apop-item" data-almago="clanpanel">❂ Mi Clan</button>`);
   if(planAllows("santuario")) items.push(`<button class="apop-item" data-almago="santuario">🜁 Santuario</button>`);
   items.push(`<button class="apop-item" data-almago="miplan">❖ Mi plan</button>`);
@@ -5186,7 +4313,6 @@ function renderAlmaMenu(){
      para mantener la app limpia sin perder el acceso. */
   if(window.innerWidth<=960){
     items.push(`<button class="apop-item" id="almaTour">✦ Ver tutorial</button>`);
-    items.push(`<button class="apop-item" id="almaCodice">❏ El Códice</button>`);
     if(isCreator && !state.viewAs){
       items.push(`<button class="apop-item" data-almago="consola">⬡ Consola</button>`);
       items.push(`<button class="apop-item" data-almago="config">⚙ Personalizar</button>`);
@@ -5289,9 +4415,6 @@ function applyHashView(){
   if(planAllows(v)) go(v);
 }
 
-/* El Códice — mini libro con el glosario y los conceptos del mundo ANIMA. */
-function openCodice(){ const m=document.getElementById("codiceModal"); if(m) m.classList.add("open"); }
-function closeCodice(){ const m=document.getElementById("codiceModal"); if(m) m.classList.remove("open"); }
 
 /* ---------- Tirar para refrescar (móvil) ---------- */
 function setupPullToRefresh(){
@@ -5317,20 +4440,11 @@ function setupPullToRefresh(){
    cambio con una transición suave (tipo Instagram) o vuelve a su sitio. Solo
    navega entre las moradas del menú inferior; en los bordes rebota y NUNCA
    sale al HOME. */
-function swipeSectionViews(){
-  const list=["mialma","taller","mundo"];
-  if(planAllows("clanpanel")) list.push("clanpanel");
-  if(planAllows("santuario")) list.push("santuario");
-  return list;
-}
 function swipeTargetView(dir){
-  const views=swipeSectionViews();
-  const map={mialma:"mialma",taller:"taller",mundo:"mundo",clan:"clanpanel",santuario:"santuario"};
-  let idx=views.indexOf(map[sectionOfView(state.view)]);
-  if(idx<0) idx=0;
-  const ni=idx+dir;
-  if(ni<0||ni>=views.length) return null;   // borde: no hay morada → rebota
-  return views[ni];
+  const list=BOTNAV.slice(), cur=list.indexOf(sectionOfView(state.view));
+  const ni=(cur<0?0:cur)+dir;
+  if(ni<0||ni>=list.length) return null;   // borde: no hay sección → rebota
+  return sectionDefault(list[ni]);
 }
 function setupSwipeNav(){
   const view=()=>document.getElementById("view");
@@ -5469,11 +4583,6 @@ async function logout(){ if(!confirm("¿Cerrar sesión de tu Alma?"))return; try
 async function switchAlmaSession(){ try{sessionStorage.removeItem("anima_logged_login");}catch(e){} try{await Cloud.signOut();}catch(e){}
   isCreator=false; state.viewAs=null; location.href="home.html"; }
 
-/* --- Editar perfil --- */
-function openEdit(){ const a=me(); if(!a.live){ if(Cloud.enabled){ openAuth(); } else { alert("Entra a tu Alma para editar."); } return; }
-  const s=(id,v)=>document.getElementById(id).value=v||"";
-  s("edName",a.name);s("edRole",a.role);s("edCity",a.city);s("edCountry",a.country);s("edBio",a.bio);s("edTags",(a.tags||[]).join(", "));
-  document.getElementById("editModal").classList.add("open"); }
 function closeEdit(){ document.getElementById("editModal").classList.remove("open"); }
 async function saveEdit(){ const a=me(); const g=id=>document.getElementById(id).value.trim();
   const patch={name:g("edName"),role:g("edRole"),city:g("edCity"),country:g("edCountry"),bio:g("edBio"),tags:g("edTags").split(",").map(s=>s.trim()).filter(Boolean)};
@@ -5569,30 +4678,16 @@ window.addEventListener("popstate", ()=>{
   _detailPushed=false;
 });
 function go(view){ if(_detailPushed){ _detailPushed=false; try{ history.back(); }catch(e){} }
-  state.view=view; if(view==="cotizador") state.cotMode="galeria"; state.pfEdit=false; state.projOpen=null; state.vinOpen=null; save(); renderAll(); scrollTopNow(0); closeSide(); closeAlmaMenu(); if((view==="comunidad"||view==="mundo") && mundoAbierto()){ loadPosts(); loadCommunityExtras(); loadNotices(); loadChangelog(); } if(view==="world_wandering_traces" && mundoAbierto()){ if(state.wtPool==null) loadWanderingTraces(); else { wtPickOne(); wtPickConstel(); renderView(); } } if(sectionOfView(view)==="santuario") loadSant(me().santuario); if(["equipo","recordatorios","calendario","proyectos_clan","clanpanel"].includes(view)){ syncTeam(me().clan); if(view==="clanpanel") loadInvites(me().clan); } }
-function switchAlma(id){ state.currentId=id; state.view="mialma"; state.chat=[]; save(); renderAll(); renderLumbre(); }
-const drawer=()=>document.getElementById("drawer"), dbg=()=>document.getElementById("drawerBg");
-/* LUMBRE aún no despierta: el chat permanece desactivado. Al tocarla, en vez de
-   desplegar el panel, avisa con serenidad. Despertará cuando el mundo (y el Alma)
-   reúnan más Esencia. Cambiar a true para reactivar el chat. */
-const LUMBRE_AWAKE=false;
-function openLumbre(){
-  // El Creador (LumbrePermissions.canUseRealLumbre) siempre puede abrir LUMBRE,
-  // sin esperar el despertar narrativo por Esencia — es quien la está probando.
-  const adminOverride=(typeof LumbrePermissions!=="undefined") && LumbrePermissions.canUseRealLumbre();
-  if(!LUMBRE_AWAKE && !adminOverride){ toast("✦ LUMBRE aún no despierta. Junta más Esencia…"); return; }
-  drawer().classList.add("open"); dbg().classList.add("open"); renderLumbre();
-}
-function closeLumbre(){ drawer().classList.remove("open"); dbg().classList.remove("open"); }
+  state.view=view; if(view==="cotizador") state.cotMode="galeria"; state.pfEdit=false; state.projOpen=null; state.vinOpen=null; save(); renderAll(); scrollTopNow(0); closeSide(); closeAlmaMenu(); if(sectionOfView(view)==="santuario") loadSant(me().santuario); if(["equipo","recordatorios","calendario","proyectos_clan","clanpanel"].includes(view)){ syncTeam(me().clan); if(view==="clanpanel") loadInvites(me().clan); } }
+function switchAlma(id){ state.currentId=id; state.view="hoy"; save(); renderAll(); }
 function closeSide(){ document.getElementById("side").classList.remove("open"); }
 /* El logo (arriba a la izquierda): cierra la ventana/menú abierto si lo hay
    (actúa como "atrás"); si no, vuelve al HOME. */
 function homeOrBack(){
   const m=document.querySelector(".auth-modal.open"); if(m){ m.classList.remove("open"); return; }
-  if(drawer().classList.contains("open")){ closeLumbre(); return; }
   const pop=document.getElementById("almaPop"); if(pop && pop.classList.contains("open")){ closeAlmaMenu(); return; }
   if(state.projOpen!=null || state.vinOpen!=null){ closeDetail(); return; }
-  if(state.view!=="mialma"){ go("mialma"); return; }
+  if(state.view!=="hoy"){ go("hoy"); return; }
   scrollTopNow(0);
 }
 
@@ -5610,7 +4705,7 @@ document.addEventListener("touchstart", e=>{ _downTarget=(e.touches&&e.touches[0
 function bdClose(e, id){ return e.target.id===id && (!_downTarget || _downTarget===e.target || _downTarget.id===id); }
 
 document.addEventListener("click", e=>{
-  if(e.target.closest("[data-reveal]")){ revealNext(); return; }
+  const rn=e.target.closest("[data-reino]"); if(rn){ toggleReino(rn.dataset.reino); return; }
   // Chispa a una Huella y Vínculo entre Almas tienen prioridad (van dentro de
   // tarjetas que abren la Huella o visitan el Alma).
   const spk=e.target.closest("[data-spark]"); if(spk){ doSpark(spk.dataset.spark); return; }
@@ -5632,7 +4727,6 @@ document.addEventListener("click", e=>{
   if(!e.target.closest("#whisperPop") && !e.target.closest("#whisperBtn")) closeWhisperPanel();
   // Visitar otra Alma tiene prioridad (p. ej. el avatar dentro de una Huella).
   const pvEarly=e.target.closest("[data-pub]"); if(pvEarly){ openPublic(pvEarly.dataset.pub); return; }
-  const rn=e.target.closest("[data-reino]"); if(rn){ toggleReino(rn.dataset.reino); return; }
   const va=e.target.closest("[data-viewas]"); if(va){ setViewAs(va.dataset.viewas); return; }
   if(e.target.closest("#monitorReload")){ loadWorldMonitor(); return; }
   if(e.target.closest("#expReload")){ loadRewardPanel(); return; }
@@ -5714,7 +4808,6 @@ document.addEventListener("click", e=>{
   const tb=e.target.closest("[data-tab]"); if(tb){ state.almaTab=tb.dataset.tab; state.view="mialma"; renderAll(); return; }
   const pcf=e.target.closest("[data-pubcfg]"); if(pcf){ togglePublic(pcf.dataset.pubcfg); return; }
   const mz=e.target.closest("[data-mapsize]"); if(mz){ setMapSize(mz.dataset.mapsize); return; }
-  const rit=e.target.closest("[data-ritual]"); if(rit){ doRitual(rit.dataset.ritual); return; }
   const op=e.target.closest("[data-openpost]"); if(op){ openPost(op.dataset.openpost); return; }
   const pv=e.target.closest("[data-projview]"); if(pv){ state.projView=pv.dataset.projview; save(); renderView(); return; }
   /* Plegar/desplegar los filtros sin redibujar: la lista no se mueve. */
@@ -5794,7 +4887,6 @@ document.addEventListener("click", e=>{
     else if(t.dataset.alma) switchAlma(t.dataset.alma);
     else if(t.dataset.pub) openPublic(t.dataset.pub);
     else if(t.dataset.add) t.dataset.add==="proyecto" ? openProjectRecord(null) : openRecord(t.dataset.add,null);
-    else if(t.dataset.mode){ state.lumbreMode=t.dataset.mode; save(); renderLumbre(); }
     return; }
   if(e.target.closest("#q_new")) qNew();
   if(e.target.closest("#pfSave")) savePortfolioProfile();
@@ -5815,20 +4907,12 @@ document.addEventListener("click", e=>{
   const vt=e.target.closest("[data-vote]"); if(vt){ vote(vt.dataset.vote, +vt.dataset.val||1); return; }
   if(e.target.closest("#commentSend")){ const b=e.target.closest("#commentSend"); sendComment(b.dataset.post); }
   if(e.target.closest("#postClose")||bdClose(e,"postModal")) closePost();
-  if(e.target.closest("#ritualSend")) sendRitual();
-  if(e.target.closest("#ritualClose")||bdClose(e,"ritualModal")) closeRitual();
   if(e.target.closest("#feedbackBtn")) openFeedback();
-  if(e.target.closest("#codiceBtn")) openCodice();
-  if(e.target.closest("#codiceClose")||bdClose(e,"codiceModal")) closeCodice();
   if(e.target.closest("#homeLogo")||e.target.closest("#brandHome")){ homeOrBack(); return; }
   if(e.target.closest("#fbSend")) sendFeedback();
   if(e.target.closest("#fbClose")||bdClose(e,"feedbackModal")) closeFeedback();
-  if(e.target.closest("#lumbreOpen")) openLumbre();
-  if(e.target.closest("#lumbreClose")||bdClose(e,"drawerBg")) closeLumbre();
   if(e.target.closest("#whoBox")) go("mialma");
   if(e.target.closest("#installBtn")) installApp();
-  if(e.target.closest("#lumbreFab")) openLumbre();
-  if(e.target.closest("#botLumbre")) openLumbre();
   if(e.target.closest("#tourBtn")) startTour();
   if(e.target.closest("#tourNext")) tourNext();
   if(e.target.closest("#tourSkip")) endTour();
@@ -5840,7 +4924,6 @@ document.addEventListener("click", e=>{
   const ag=e.target.closest("[data-almago]"); if(ag){ closeAlmaMenu(); go(ag.dataset.almago); return; }
   if(e.target.closest("#almaTour")){ closeAlmaMenu(); startTour(); return; }
   if(e.target.closest("#almaFeedback")){ closeAlmaMenu(); openFeedback(); return; }
-  if(e.target.closest("#almaCodice")){ closeAlmaMenu(); openCodice(); return; }
   if(e.target.closest("#almaIdioma")){ state.menuIdioma=!state.menuIdioma; renderAlmaMenu(); return; }
   if(e.target.closest("[data-idioma]")){ elegirIdiomaAlma(e.target.closest("[data-idioma]").dataset.idioma); return; }
   if(e.target.closest("#almaAyuda")){ closeAlmaMenu(); openFeedback(); return; }
@@ -5856,12 +4939,9 @@ document.addEventListener("click", e=>{
   if(e.target.closest("#authSignIn")) doAuth("in");
   if(e.target.closest("#authSignUp")) doAuth("up");
   if(e.target.closest("#authForgot")) doForgot();
-  if(e.target.closest("#lumbreSend")) sendLumbre();
-  if(e.target.closest("#lumbreObsidianBtn")) connectObsidianVault();
 });
 document.addEventListener("keydown", e=>{
   if(e.key==="Enter" && e.target.id==="joinCode") joinClanCode();
-  if(e.key==="Enter" && e.target.id==="lumbreInput") sendLumbre();
   if(e.key==="Enter" && e.target.id==="commentInput"){ const b=document.getElementById("commentSend"); if(b) sendComment(b.dataset.post); }
 });
 document.addEventListener("change", e=>{
@@ -5952,7 +5032,6 @@ document.addEventListener("input", e=>{
   if(isImgUrl(iu.value)){ prev.style.backgroundImage=`url('${iu.value}')`; prev.textContent=""; prev.classList.add("has"); }
   else { prev.style.backgroundImage=""; prev.textContent="Sin imagen"; prev.classList.remove("has"); }
 });
-function sendLumbre(){ const i=document.getElementById("lumbreInput"), v=i.value.trim(); if(!v)return; i.value=""; lumbreAsk(v); }
 
 /* ---------- Compartir portafolio ---------- */
 function portfolioURL(a){ const base=location.origin+location.pathname.replace(/[^/]*$/,""); return base+"portfolio.html?alma="+a.almaId; }
@@ -5965,13 +5044,13 @@ function sharePortfolio(){ const a=me(); if(!a.live){ alert("Crea tu Alma para t
 
 /* ---------- Tutorial guiado por LUMBRE ---------- */
 const TOUR=[
-  {sel:"#nav", selMobile:".botnav", title:"Tu menú", text:"Aquí cambias de morada. En el celular vive abajo (como Instagram): Mi Alma, Taller y Mundo. Cada una guarda sus pestañas dentro."},
-  {sel:".tabbar", title:"Tu Alma", text:"Mi Alma tiene pestañas: Resumen, Identidad (tu foto y datos), Vista pública (qué muestras) y Ajustes."},
-  {sel:".esencia-mini", title:"Tu Esencia", text:"Cada obra, proyecto o memoria que registras suma Esencia: es la cuenta de tu actividad aquí. Tócala para ver el detalle."},
-  {sel:'[data-view="mundo"]', selMobile:'.botnav [data-view="mundo"]', title:"El mundo", text:"Mundo abre pronto: ahí vivirán el Árbol de Almas, los Ecos, el Muro y la Crónica. Por ahora, tu Alma y tu Taller ya están listos para trabajar."},
-  {sel:"#lumbreFab", selMobile:"#botLumbre", title:"LUMBRE ✦", text:"Tu chispa compañera. Aún está despertando: reunirá voz cuando el mundo y tu Alma junten más Esencia. ¡Bienvenida a ANIMA!"}
+  {sel:"#nav", selMobile:".botnav", title:"Tu menú", text:"El Taller es la matriz de tu trabajo: Pulso, Vínculos, Obra y Difusión viven dentro, cada uno con sus pestañas. Mi Alma guarda tu identidad. En el celular están abajo y puedes deslizar."},
+  {sel:".hoy-flujo", title:"El flujo del Taller", text:"Cada trabajo avanza de la solicitud al cobro. Aquí ves cuántos hay en cada tramo; toca uno para ir ahí."},
+  {sel:".hoy-sug", title:"Lo que pide tu Taller", text:"El Taller revisa tus solicitudes, obras, cobros, tienda y anuncios, y te deja aquí lo que pide atención. Ábrelo, conviértelo en tarea o déjalo para mañana."},
+  {sel:".hoy-auto", title:"Rituales del Taller", text:"Las revisiones que el Taller hace solo mientras ANIMA está abierta. Puedes apagar las que no quieras."},
+  {sel:"#nav [data-buscar]", selMobile:"#buscarBtn", title:"Buscar", text:"Ctrl K (o el botón Buscar) salta a cualquier pantalla, trabajo o vínculo en segundos."}
 ];
-function startTour(){ closeLumbre(); closeSide(); state.view="mialma"; state.almaTab="resumen"; renderAll(); setTimeout(()=>tourStep(0),360); }
+function startTour(){ closeSide(); state.view="hoy"; renderAll(); setTimeout(()=>tourStep(0),360); }
 function tourStep(i){
   if(i>=TOUR.length) return endTour();
   state.tourI=i; const step=TOUR[i];
@@ -6001,7 +5080,6 @@ function tourNext(){ tourStep((state.tourI||0)+1); }
 /* El tutorial es ÚNICO POR ALMA: se descubre una sola vez y no se repite al
    volver a entrar. La marca se guarda por almaId (o "guest" si no hay sesión). */
 function tourKey(){ return "anima_tour_done_"+(me().almaId||me().id||"guest"); }
-function tourDone(){ try{ return localStorage.getItem(tourKey())==="1"; }catch(e){ return false; } }
 function endTour(){ document.getElementById("tour").classList.remove("open"); try{ localStorage.setItem(tourKey(),"1"); }catch(e){} }
 /* El tutorial inicial ya NO se lanza solo: el menú está descubierto al entrar.
    Sigue disponible bajo demanda desde el menú del nombre ("Ver tutorial"). */
@@ -6033,8 +5111,6 @@ function showBootLoader(){
   el.classList.remove("fade");
 }
 function hideBootLoader(){ const el=document.getElementById("animaBoot"); if(!el) return; el.classList.add("fade"); setTimeout(()=>{ if(el.parentNode) el.parentNode.removeChild(el); }, 650); }
-/* ¿Hay una sesión guardada en este dispositivo? (token de Supabase). */
-function hasStoredSession(){ try{ return Object.keys(localStorage).some(k=>/^sb-.*-auth-token$/.test(k) && localStorage.getItem(k)); }catch(e){ return false; } }
 
 /* Bloquear zoom por pellizco en móvil (iOS ignora user-scalable). Solo afecta
    el gesto multi-dedo de pinch; no toca el scroll, los taps ni el desktop. */
@@ -6056,7 +5132,11 @@ function hasStoredSession(){ try{ return Object.keys(localStorage).some(k=>/^sb-
   if(Cloud.enabled){ showBootLoader(); } else { renderAll(); }
   setupPullToRefresh();
   setupSwipeNav();
+  if(typeof hoyIniciar==="function") hoyIniciar();
   refreshAuth();
+  /* Los paneles de negocio se traen cuando la pantalla ya se mostró. */
+  const idle=window.requestIdleCallback||(f=>setTimeout(f,1500));
+  window.addEventListener("load", ()=>idle(()=>cargarNegocio(), { timeout:4000 }));
 })();
 if("serviceWorker" in navigator){ window.addEventListener("load", ()=>navigator.serviceWorker.register("sw.js").catch(()=>{})); }
 /* Auto-tutorial: SOLO para un Alma con sesión (lo dispara loadMyAlma una vez por
