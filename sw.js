@@ -5,14 +5,14 @@
    desde la caché y se pone al día por detrás: los archivos que cambian
    llevan ?v= en la página, así que una versión nueva nunca queda pegada.
    No intercepta Supabase ni CDNs. */
-const CACHE = "anima-v200";
+const CACHE = "anima-v201";
 const ASSETS = [
   "./", "index.html", "studio.html", "portfolio.html", "legal.html", "manifest.webmanifest",
   "umbral.html", "despertar.html", "home.html", "planes.html",
-  "assets/css/anima.css", "assets/css/studio.css?v=v2-1", "assets/css/home.css", "assets/css/umbral.css", "assets/css/identity.css", "assets/css/hoy.css?v=v2-1",
+  "assets/css/anima.css", "assets/css/studio.css?v=v2-1", "assets/css/home.css", "assets/css/umbral.css", "assets/css/identity.css", "assets/css/hoy.css?v=v2-2",
   "assets/js/seed.js?v=nucleo-v12", "assets/js/supabase.js?v=nucleo-v30", "assets/js/centro-clientes.js?v=nucleo-v40", "assets/js/avisos.js?v=nucleo-v29", "assets/js/portfolio.js",
   "assets/js/anima-state.js?v=nucleo-v12", "assets/js/rite.js", "assets/js/icons.js?v=nucleo-v26",
-  "assets/js/hoy.js?v=v2-1", "assets/js/anima.js?v=v2-1",
+  "assets/js/hoy.js?v=v2-2", "assets/js/anima.js?v=v2-2",
   "assets/js/anuncios.js?v=v2-1", "assets/js/marketing-machine.js?v=v2-1", "assets/js/tiktok.js?v=v2-1", "assets/js/tienda-propia.js?v=v2-1",
   "assets/js/tienda-visitas.js?v=v2-1", "assets/js/calendario.js?v=v2-1", "assets/js/dashboard.js?v=v2-1",
   "assets/img/icon.svg", "assets/img/icon-app.svg", "assets/img/apple-touch-icon.png", "assets/img/icon-192.png", "assets/img/badge-96.png", "assets/img/icon-512.png", "assets/img/og-anima.png"

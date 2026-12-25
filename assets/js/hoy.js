@@ -1,12 +1,12 @@
 /* ===========================================================
-   ANIMA STUDIO · Hoy (portada de la versión 2027)
+   ANIMA STUDIO · Pulso del Taller (portada de la versión 2027)
 
    Lo que pide atención hoy, armado solo a partir de tus datos:
    - Tareas sugeridas: cada "revisión" (automatización) mira una parte
      del negocio (solicitudes, entregas, cotizaciones, cobros, tareas,
      tienda, anuncios) y propone qué hacer. Cada sugerencia se abre,
      se convierte en tarea o se deja para mañana.
-   - Automatizaciones: las revisiones corren solas al abrir la app,
+   - Rituales (automatizaciones): las revisiones corren solas al abrir la app,
      cada 10 minutos mientras está abierta y al volver a la pestaña.
      Cada una se puede apagar. No escriben nada en la base: solo leen
      lo que ya está cargado. Crear una tarea siempre lo decide el Alma.
@@ -164,6 +164,18 @@ function hoyTraer(){
   if(typeof AD !== "undefined" && AD.con === undefined && !AD.loading && typeof loadAds === "function") esperar.push(loadAds());
   if(esperar.length) Promise.allSettled(esperar).then(() => hoyCorrer(true));
 }
+/* Flujo del Taller: el camino de cada trabajo, de la solicitud al cobro.
+   Cada tramo muestra cuántos hay ahí ahora y lleva a su pantalla. */
+function hoyFlujo(a){
+  const ps = (a.projects || []).filter(p => !projectArchived(p) || flowOf(p.st) === "Entregado");
+  const en = st => ps.filter(p => flowOf(p.st) === st).length;
+  const cobrar = (a.projects || []).filter(p => projectAprobado(p) && ["Entregado", "Cerrado"].includes(flowOf(p.st)) && p.archive !== "Archivado" && projectMoney(p).balance > 0).length;
+  const nuevas = (typeof leadsPendientes === "function") ? leadsPendientes() : 0;
+  const tramos = [["Solicitudes", nuevas, "centro"], ["Cotizando", en("Cotizando"), "proyectos"], ["Aprobado", en("Aprobado"), "proyectos"],
+    ["En producción", en("En producción"), "proyectos"], ["Revisión", en("Revisión"), "proyectos"], ["Entregado", en("Entregado"), "proyectos"], ["Por cobrar", cobrar, "finanzas"]];
+  return `<div class="card s12 hoy-flujo"><div class="section-title"><h2>Flujo del Taller</h2><div class="spacer"></div><small class="muted">De la solicitud al cobro</small></div>
+    <div class="hf-row">${tramos.map(([t, n, go], i) => `<button type="button" class="hf-step ${n ? "on" : ""}" data-view="${go}" style="--i:${i}"><b>${n}</b><span>${esc(t)}</span></button>`).join('<span class="hf-line" aria-hidden="true"></span>')}</div></div>`;
+}
 /* Pulso: cuatro cifras del momento. */
 function hoyPulso(a){
   const activos = (a.projects || []).filter(p => projectAprobado(p) && !projectArchived(p) && !["Entregado", "Cerrado"].includes(flowOf(p.st)));
@@ -188,8 +200,9 @@ function hoyAutomatizaciones(){
   const filas = HOY_REVISIONES.map(r => { const on = hoyActiva(r.k), c = HOY.corridas[r.k];
     return `<div class="hoy-auto-row ${on ? "" : "off"}"><div class="grow"><b>${esc(r.t)}</b><small class="muted">${esc(on ? (c ? c.res : "Esperando datos…") : r.d)}</small></div>
       <label class="hoy-switch" title="${on ? "Apagar" : "Encender"}"><input type="checkbox" data-hoyauto="${r.k}" ${on ? "checked" : ""}><span></span></label></div>`; }).join("");
-  return `<div class="card s6 hoy-auto"><div class="section-title"><h2>Automatizaciones</h2><div class="spacer"></div><small class="muted">${HOY.ultima ? "Revisado " + hoyHace(HOY.ultima) : ""}</small><button class="ia" data-hoyrecorrer title="Revisar ahora">↻</button></div>
-    <p class="muted" style="font-size:12.5px;margin:0 0 8px">Revisan tu negocio solas al abrir ANIMA y cada 10 minutos. Solo leen: nada se cambia sin ti.</p>${filas}</div>`;
+  const vivas = HOY_REVISIONES.filter(r => hoyActiva(r.k)).length;
+  return `<div class="card s6 hoy-auto"><div class="section-title"><h2>Rituales del Taller</h2><div class="spacer"></div><span class="hoy-vivo" title="${HOY.ultima ? "Última vuelta " + hoyHace(HOY.ultima) : ""}"><i></i>${vivas} en marcha</span><button class="ia" data-hoyrecorrer title="Revisar ahora">↻</button></div>
+    <p class="muted" style="font-size:12.5px;margin:0 0 8px">Revisiones que el Taller hace solo al abrir ANIMA y cada 10 minutos${HOY.ultima ? " (la última, " + hoyHace(HOY.ultima) + ")" : ""}. Solo leen: nada cambia sin ti.</p>${filas}</div>`;
 }
 function hoySugHTML(s, i){
   const abrir = s.abrir ? `data-hoyabrir="${i}"` : `data-view="${s.ir || "hoy"}"`;
@@ -205,16 +218,16 @@ function vHoy(a){
   const sug = hoySugerencias(); HOY.vistas = sug;
   const alto = sug.filter(s => s.nivel === "alto").length;
   const resto = sug.length - alto;
-  const linea = !sug.length ? "Todo al día. Buen momento para crear."
+  const linea = !sug.length ? "Tu Taller está al día. Buen momento para crear."
     : alto ? hoyPlural(alto, "cosa urgente", "cosas urgentes") + (resto ? " y " + hoyPlural(resto, "sugerencia más", "sugerencias más") : "") + " para hoy."
     : hoyPlural(resto, "sugerencia", "sugerencias") + " para hoy.";
   const head = `<div class="card s12 hoy-head"><div><small class="muted" style="text-transform:capitalize">${esc(fecha)}</small><h2>Hola, ${esc(nombre)}</h2><p class="muted">${esc(linea)}</p></div>
     <div class="hoy-head-acts"><button class="btn ghost sm" data-buscar>⌕ Buscar</button><button class="btn sm" data-add="proyecto">＋ Trabajo</button></div></div>`;
-  const lista = `<div class="card s12 hoy-sug"><div class="section-title"><h2>Tareas sugeridas</h2><div class="spacer"></div><small class="muted">${sug.length || ""}</small></div>
-    ${sug.length ? sug.map(hoySugHTML).join("") : `<p class="muted" style="font-size:13px">No hay nada pendiente según tus datos. Cuando llegue una solicitud, se acerque una entrega o falte un cobro, aparecerá aquí.</p>`}</div>`;
+  const lista = `<div class="card s12 hoy-sug"><div class="section-title"><h2>Lo que pide tu Taller</h2><div class="spacer"></div><small class="muted">${sug.length || ""}</small></div>
+    ${sug.length ? sug.map(hoySugHTML).join("") : `<p class="muted" style="font-size:13px">Tu Taller está en calma. Cuando llegue una solicitud, se acerque una entrega o falte un cobro, aparecerá aquí.</p>`}</div>`;
   const nuevo = !(a.projects || []).length && !(a.tasks || []).length
-    ? `<div class="card s12"><h2 style="font-size:15px">Para empezar</h2><p class="muted" style="font-size:13px">Crea tu primer trabajo o tu primera tarea, y ANIMA empezará a sugerirte qué hacer cada día.</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn sm" data-add="proyecto">＋ Primer trabajo</button><button class="btn ghost sm" data-add="tarea">＋ Primera tarea</button><button class="btn ghost sm" data-view="portafolio">Subir obras</button></div></div>` : "";
-  return `<div class="grid hoy">${head}${nuevo}${hoyPulso(a)}${lista}${hoyTareasDelDia(a)}${hoyAutomatizaciones()}</div>`;
+    ? `<div class="card s12"><h2 style="font-size:15px">Para empezar</h2><p class="muted" style="font-size:13px">Crea tu primer trabajo o tu primera tarea, y el Taller empezará a sugerirte qué hacer cada día.</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn sm" data-add="proyecto">＋ Primer trabajo</button><button class="btn ghost sm" data-add="tarea">＋ Primera tarea</button><button class="btn ghost sm" data-view="portafolio">Subir obras</button></div></div>` : "";
+  return `<div class="grid hoy">${head}${nuevo}${hoyFlujo(a)}${hoyPulso(a)}${lista}${hoyTareasDelDia(a)}${hoyAutomatizaciones()}</div>`;
 }
 
 /* Revisión periódica: cada 10 minutos y al volver a la pestaña. Redibuja
@@ -239,7 +252,7 @@ function hoyIniciar(){
    =========================================================== */
 function hoyBuscables(){
   const a = me(), out = [];
-  navSections().forEach(k => { const m = navMeta(k); moradaKids(k).forEach(c => out.push({ t: c.t, s: m.t, ico: c.ico, go: c.v })); });
+  navSections().forEach(k => moradaKids(k).forEach(c => out.push({ t: c.t, s: MORADA_LABEL[k] || navMeta(k).t, ico: c.ico, go: c.v })));
   if(isCreator && !state.viewAs){ out.push({ t: "Consola", s: "Creador", ico: "⬡", go: "consola" }, { t: "Personalizar", s: "Creador", ico: "⚙", go: "config" }); }
   (a.projects || []).forEach((p, i) => { if(p.t) out.push({ t: p.t, s: "Trabajo · " + flowOf(p.st) + (p.client ? " · " + p.client : ""), ico: "◷", proj: i }); });
   (a.clients || []).forEach((c, i) => { const n = c.name || c.n; if(n) out.push({ t: n, s: "Vínculo", ico: "☺", vin: i }); });
@@ -291,6 +304,7 @@ document.addEventListener("click", e => {
 document.addEventListener("change", e => { const el = e.target; if(el && el.matches && el.matches("[data-hoyauto]")) hoyToggle(el.dataset.hoyauto); });
 document.addEventListener("input", e => { if(e.target && e.target.id === "buscarQ"){ HOY.buscar.q = e.target.value; HOY.buscar.sel = 0; hoyBuscarPintar(); } });
 document.addEventListener("keydown", e => {
+  if((e.key === "Enter" || e.key === " ") && e.target && e.target.matches && e.target.matches("[data-reino]")){ e.preventDefault(); e.target.click(); return; }
   if((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "K")){ e.preventDefault(); HOY.buscar.abierto ? hoyBuscarCerrar() : hoyBuscarAbrir(); return; }
   if(!HOY.buscar.abierto) return;
   if(e.key === "Escape"){ hoyBuscarCerrar(); return; }

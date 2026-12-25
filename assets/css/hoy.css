@@ -66,3 +66,72 @@
 .bq-ico{flex:0 0 28px;height:28px;border-radius:8px;display:grid;place-items:center;background:rgba(0,0,0,.05);font-size:13px}
 .bq-pie{display:block;padding:8px 16px 12px;font-size:11.5px;border-top:1px solid var(--line)}
 @media(max-width:700px){ .bq-pie{display:none} .bq-modal{padding-top:8vh} }
+
+/* ===========================================================
+   Interfaz 2027 · moradas con submenús y un Taller que respira
+   =========================================================== */
+/* Moradas desplegables (Taller, Mi Alma, Clan, Santuario) */
+.nav-group{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:13px;margin-top:6px;
+  color:#33312d;font-size:14px;font-weight:750;cursor:pointer;border:1px solid transparent;transition:.16s;user-select:none}
+.nav-group:hover{background:rgba(255,255,255,.7)}
+.nav-group:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.nav-group .ico{width:20px;text-align:center;font-size:16px;flex:0 0 auto}
+.nav-group .rt{flex:1}
+.nav-group.has-active .rt{color:#111;font-weight:850}
+.nav-group .caret{font-size:12px;color:var(--muted);transition:transform .22s ease}
+.nav-group.open .caret{transform:rotate(180deg)}
+.nav-sub{display:grid;grid-template-rows:0fr;transition:grid-template-rows .22s ease}
+.nav-sub.open{grid-template-rows:1fr}
+.nav-sub-inner{overflow:hidden;min-height:0;display:flex;flex-direction:column;gap:3px;padding:2px 0 4px}
+.nav-sublabel{display:flex;align-items:center;gap:7px;margin:8px 0 2px 13px;padding-left:14px;font-size:11px;font-weight:800;
+  letter-spacing:.02em;color:var(--muted)}
+.nav-sublabel span{display:inline-flex;width:14px;justify-content:center;opacity:.7}
+.nav-sublabel span svg{width:13px;height:13px}
+.nav-sublabel .nav-badge{margin-left:6px}
+.nav-item.sub{margin-left:13px;padding:8px 12px 8px 14px;border-left:1px solid var(--line);
+  border-radius:0 13px 13px 0;font-size:13.5px;font-weight:600}
+.nav-item.sub .ico{font-size:14px}
+.nav-item.sub:hover{border-left-color:var(--line-strong)}
+.nav-item.sub.active{border-left-color:#111}
+/* El Pulso late cuando hay algo urgente */
+.nav-item .hoy-badge{animation:hoyLate 2.4s ease-in-out infinite}
+@keyframes hoyLate{0%,100%{box-shadow:0 0 0 0 rgba(178,59,59,.35)}50%{box-shadow:0 0 0 5px rgba(178,59,59,0)}}
+
+/* Pestañas del submenú: píldoras con el rótulo de la morada */
+.morada-tabs-label{font-family:Inter,system-ui,sans-serif !important;font-weight:700;letter-spacing:0 !important;text-transform:none !important}
+
+/* Indicador "en marcha" de los rituales */
+.hoy-vivo{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:700;color:var(--ok);padding:4px 10px;border-radius:999px;background:rgba(58,138,95,.1)}
+.hoy-vivo i{width:8px;height:8px;border-radius:50%;background:var(--ok);position:relative}
+.hoy-vivo i::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid var(--ok);opacity:0;animation:hoyOnda 2s ease-out infinite}
+@keyframes hoyOnda{0%{transform:scale(.4);opacity:.7}100%{transform:scale(1.4);opacity:0}}
+
+/* Flujo del Taller: tramos unidos por una línea que fluye */
+.hoy-flujo .hf-row{display:flex;align-items:center;gap:0;overflow-x:auto;padding:6px 2px 4px;scrollbar-width:none}
+.hoy-flujo .hf-row::-webkit-scrollbar{display:none}
+.hf-step{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:84px;padding:12px 10px;border-radius:16px;
+  border:1px solid var(--line);background:rgba(255,255,255,.75);font:inherit;color:var(--muted);cursor:pointer;transition:border-color .15s,transform .15s;
+  animation:hfEntra .45s ease both;animation-delay:calc(var(--i)*60ms)}
+.hf-step b{font-size:22px;letter-spacing:-.04em;line-height:1.1;color:#b9b6ad}
+.hf-step span{font-size:11.5px;white-space:nowrap}
+.hf-step.on{color:var(--text);border-color:rgba(208,170,99,.55);background:linear-gradient(180deg,#fff,rgba(208,170,99,.1))}
+.hf-step.on b{color:var(--text)}
+.hf-step:hover{transform:translateY(-2px);border-color:var(--gold)}
+.hf-line{flex:1 0 18px;min-width:18px;height:2px;border-radius:2px;
+  background:linear-gradient(90deg,rgba(208,170,99,.15) 0 30%,rgba(208,170,99,.9) 50%,rgba(208,170,99,.15) 70% 100%);background-size:200% 100%;
+  animation:hfFluye 2.6s linear infinite}
+@keyframes hfFluye{from{background-position:100% 0}to{background-position:-100% 0}}
+@keyframes hfEntra{from{opacity:0;transform:translateY(6px)}}
+
+/* Las tarjetas del Pulso entran en cascada */
+.hoy > .card{animation:hfEntra .4s ease both}
+.hoy > .card:nth-child(2){animation-delay:.04s}.hoy > .card:nth-child(3){animation-delay:.08s}
+.hoy > .card:nth-child(4){animation-delay:.12s}.hoy > .card:nth-child(5){animation-delay:.16s}.hoy > .card:nth-child(6){animation-delay:.2s}
+.hoy-item{transition:background .15s}
+.hoy-item:hover{background:rgba(0,0,0,.015)}
+.hoy-item.n-alto .hoy-ico{animation:hoyLate 2.4s ease-in-out infinite}
+
+@media (prefers-reduced-motion: reduce){
+  .hf-line,.hoy-vivo i::after,.nav-item .hoy-badge,.hoy-item.n-alto .hoy-ico{animation:none}
+  .hf-step,.hoy > .card{animation:none}
+}

@@ -3,39 +3,42 @@
 Renovación pedida por SARK el 25 de diciembre de 2026: quitar lo que no se usa,
 dejar lo importante, navegación rápida y una app que se sienta viva.
 
-## Menú
+## Menú: moradas con submenús
 
-| Sección | Pestañas |
-|---|---|
-| Hoy | Hoy (portada) · Panorama (el antiguo Resumen del Taller) |
-| Clientes | Solicitudes (Centro de clientes) · Vínculos |
-| Trabajo | Proyectos · Tareas · Cotizador · Calendario |
-| Crecer | Anuncios · TikTok · Marketing Machine · Tienda web |
-| Dinero | Raíz |
-| Mi Alma | Perfil · Portafolio · Trayectoria · Plan |
-| Clan / Santuario | igual que antes, solo con plan Pro / Max |
+Ajuste pedido por SARK el mismo día: rediseño de la interfaz manteniendo el
+lenguaje de ANIMA, menú ordenado en submenús y el Taller como matriz del trabajo.
 
-En el celular la barra inferior muestra Hoy, Clientes, Trabajo, Crecer y Dinero;
-Mi Alma, Clan y Santuario están en el menú del Alma (arriba a la derecha) y en el
-buscador. Ctrl K (o el botón Buscar) abre el buscador de pantallas, trabajos,
-vínculos y tareas.
+| Morada | Submenú | Pestañas |
+|---|---|---|
+| Taller | Pulso | Pulso (portada) · Resumen · Raíz |
+| | Vínculos | Centro de clientes · Vínculos |
+| | Obra | Proyectos · Tareas · Cotizador · Calendario |
+| | Difusión | Anuncios · TikTok · Marketing Machine · Tienda web |
+| Mi Alma | | Identidad · Portafolio · Trayectoria · Forma |
+| Clan / Santuario | | igual que antes, solo con plan Pro / Max |
 
-## Hoy: tareas sugeridas y automatizaciones (`assets/js/hoy.js`)
+En la barra lateral cada morada se despliega con sus submenús (se recuerda si el
+Alma la cierra). En el celular la barra inferior muestra Pulso, Vínculos, Obra,
+Difusión y Mi Alma; Clan y Santuario están en el menú del Alma y en el buscador.
+Ctrl K (o Buscar) abre el buscador de pantallas, trabajos, vínculos y tareas.
 
-Siete revisiones corren solas al abrir STUDIO, cada 10 minutos y al volver a la
-pestaña: solicitudes sin responder, entregas atrasadas o próximas, cotizaciones
-de más de 5 días, cobros de trabajos entregados, tareas vencidas, tienda web
-(pedidos por despachar, pagos por revisar, stock) y anuncios con alertas fuertes.
-Solo leen lo que ya está cargado: no escriben en la base. Cada sugerencia se abre,
-se convierte en tarea (abre el editor precargado) o se deja para mañana. Las
-revisiones se apagan una por una; la preferencia queda en el navegador.
+## Pulso del Taller (`assets/js/hoy.js`)
+
+- **Flujo del Taller:** cuántos trabajos hay en cada tramo, de la solicitud al cobro
+  (Solicitudes · Cotizando · Aprobado · En producción · Revisión · Entregado · Por cobrar).
+- **Lo que pide tu Taller:** sugerencias que se abren, se vuelven tarea o se dejan para mañana.
+- **Rituales del Taller:** siete revisiones que corren solas al abrir STUDIO, cada
+  10 minutos y al volver a la pestaña: solicitudes sin responder, entregas
+  atrasadas o próximas, cotizaciones de más de 5 días, cobros de trabajos
+  entregados, tareas vencidas, tienda web y anuncios con alertas fuertes. Solo leen
+  lo que ya está cargado: no escriben en la base. Se apagan una por una.
 
 ## Qué se quitó
 
 - Mundo (Árbol, Muro, Huellas Errantes, Crónica, Consejo), LUMBRE (y con ella la
   conexión al Vault de Obsidian), Ritual del Eco, Códice y el "Descubrir" progresivo.
 - Pestañas de Mi Alma: Núcleo, Cronología, Insignias, Estadísticas, Memorias y
-  Biblioteca. El interruptor de portafolio público pasó a Perfil → Vista pública.
+  Biblioteca. El interruptor de portafolio público pasó a Identidad → Vista pública.
 - `assets/js/tienda.js` (panel viejo de Shopify, ya no se cargaba).
 - Unas 400 reglas de CSS que no usaba ninguna página.
 

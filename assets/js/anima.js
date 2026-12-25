@@ -221,87 +221,91 @@ function canAdminSantuario(){ if(isCreator && !state.viewAs) return true; return
    Todo lo demás vive DENTRO. Esto es un reordenamiento visual:
    ninguna vista, dato, plan ni política cambia — solo cómo se agrupan.
    =========================================================== */
-/* Menú de la versión 2027: seis secciones, ordenadas por lo que se hace cada
-   día. Hoy es la portada (lo que pide atención + el panorama del negocio).
-   Clan y Santuario se suman solo si el plan los incluye; la Consola, solo
-   para el Creador. Cada sección guarda sus pestañas dentro. */
-const NAV_TREE = [
-  { key:"hoy",      ico:"☀", ic:"nucleo",       t:"Hoy",      children:[
-      {v:"hoy",        ico:"☀",ic:"nucleo",t:"Hoy"},
-      {v:"taller",     ico:"₵",ic:"taller",t:"Panorama"}
-  ]},
-  { key:"clientes", ico:"✉", ic:"enlace",       t:"Clientes", children:[
-      {v:"centro",     ico:"✉",ic:"enlace",t:"Solicitudes"},
-      {v:"clientes",   ico:"☺",ic:"constelacion",t:"Vínculos"}
-  ]},
-  { key:"trabajo",  ico:"◷", ic:"proceso",      t:"Trabajo",  children:[
+/* ===========================================================
+   MENÚ (versión 2027): moradas con submenús.
+   -----------------------------------------------------------
+   El Taller es la matriz del trabajo: abre en su Pulso y ordena todo
+   en cuatro submenús (Pulso · Vínculos · Obra · Difusión). Mi Alma
+   guarda la identidad. Clan y Santuario aparecen solo con su plan.
+   Cada submenú es una fila de pestañas dentro de la pantalla.
+   =========================================================== */
+const MORADAS = [
+  { key:"taller", ico:"₵", ic:"taller", t:"Taller", grupos:[
+    { key:"pulso",    t:"Pulso",    ico:"✦", ic:"nucleo",  kids:[
+      {v:"hoy",        ico:"✦",ic:"nucleo",t:"Pulso"},
+      {v:"taller",     ico:"₵",ic:"taller",t:"Resumen"},
+      {v:"finanzas",   ico:"🌱",ic:"raiz",t:"Raíz"} ]},
+    { key:"vinculos", t:"Vínculos", ico:"✉", ic:"enlace",  kids:[
+      {v:"centro",     ico:"✉",ic:"enlace",t:"Centro de clientes"},
+      {v:"clientes",   ico:"☺",ic:"constelacion",t:"Vínculos"} ]},
+    { key:"obra",     t:"Obra",     ico:"◷", ic:"proceso", kids:[
       {v:"proyectos",  ico:"◷",ic:"proceso",t:"Proyectos"},
       {v:"tareas",     ico:"✓",ic:"obra",t:"Tareas"},
       {v:"cotizador",  ico:"₵",ic:"documento",t:"Cotizador"},
-      {v:"agenda",     ico:"☰",ic:"agenda",t:"Calendario"}
-  ]},
-  { key:"crecer",   ico:"◎", ic:"grafico",      t:"Crecer",   children:[
+      {v:"agenda",     ico:"☰",ic:"agenda",t:"Calendario"} ]},
+    { key:"difusion", t:"Difusión", ico:"◎", ic:"grafico", kids:[
       {v:"anuncios",   ico:"◎",ic:"grafico",t:"Anuncios"},
       {v:"tiktok",     ico:"♪",ic:"campana",t:"TikTok"},
       {v:"marketing",  ico:"⚙",ic:"proceso",t:"Marketing Machine"},
-      {v:"tienda",     ico:"▤",ic:"panel",t:"Tienda web"}
+      {v:"tienda",     ico:"▤",ic:"panel",t:"Tienda web"} ]}
   ]},
-  { key:"dinero",   ico:"🌱", ic:"raiz",        t:"Dinero",   children:[
-      {v:"finanzas",   ico:"🌱",ic:"raiz",t:"Raíz"}
-  ]},
-  { key:"mialma",   ico:"◆", ic:"alma",         t:"Mi Alma",  children:[
-      {v:"mialma",     ico:"◆",ic:"alma",t:"Perfil"},
+  { key:"mialma", ico:"◆", ic:"alma", t:"Mi Alma", grupos:[
+    { key:"alma", t:"Mi Alma", ico:"◆", ic:"alma", kids:[
+      {v:"mialma",     ico:"◆",ic:"alma",t:"Identidad"},
       {v:"portafolio", ico:"▦",ic:"huellas",t:"Portafolio"},
-      {v:"trayectoria",ico:"⤴",ic:"ruta",t:"Trayectoria"}
+      {v:"trayectoria",ico:"⤴",ic:"ruta",t:"Trayectoria"},
+      {v:"miplan",     ico:"❖",ic:"forma",t:"Forma"} ]}
   ]},
-  { key:"clan",     ico:"❂", ic:"constelacion", t:"Clan",     children:[
+  { key:"clan", ico:"❂", ic:"constelacion", t:"Clan", plan:"clanpanel", grupos:[
+    { key:"clan", t:"Clan", ico:"❂", ic:"constelacion", kids:[
       {v:"clanpanel",     ico:"⬡",ic:"panel",t:"Panel"},
       {v:"equipo",        ico:"▦",ic:"obra",t:"Plan de trabajo"},
       {v:"calendario",    ico:"☷",ic:"agenda",t:"Calendario"},
       {v:"proyectos_clan",ico:"◷",ic:"proceso",t:"Proyectos"},
-      {v:"recordatorios", ico:"⏰",ic:"susurro",t:"Recordatorios"}
+      {v:"recordatorios", ico:"⏰",ic:"susurro",t:"Recordatorios"} ]}
+  ]},
+  { key:"santuario", ico:"🜁", ic:"santuario", t:"Santuario", plan:"santuario", grupos:[
+    { key:"santuario", t:"Santuario", ico:"🜁", ic:"santuario", kids:null }   // sus pestañas dependen de si ya tiene uno
   ]}
 ];
-const NAV_BY_KEY = Object.fromEntries(NAV_TREE.map(n=>[n.key,n]));
-/* Secciones del menú principal (sin Clan/Santuario, que dependen del plan). */
-const NAV_MAIN = ["hoy","clientes","trabajo","crecer","dinero","mialma"];
+const GRUPOS = {}, VIEW_SECTION = {}, VIEW_MORADA = {};
+MORADAS.forEach(m=>m.grupos.forEach(g=>{ g.morada=m.key; GRUPOS[g.key]=g; (g.kids||[]).forEach(c=>{ VIEW_SECTION[c.v]=g.key; VIEW_MORADA[c.v]=m.key; }); }));
+SANT_VIEWS.forEach(v=>{ VIEW_SECTION[v]="santuario"; VIEW_MORADA[v]="santuario"; });
 /* El Centro de clientes lleva el contador de solicitudes nuevas (centro-clientes.js). */
-function navBadge(v){ return (v==="centro" && typeof leadsBadge==="function") ? leadsBadge() : ""; }
+function navBadge(v){ if(v==="centro" && typeof leadsBadge==="function") return leadsBadge(); if(v==="hoy" && typeof hoyBadge==="function") return hoyBadge(); return ""; }
 function navItem(n, sub){ return `<div class="nav-item ${sub?'sub':''} ${state.view===n.v?'active':''}" data-view="${n.v}"><span class="ico">${ANIMA_ICON(n.ic, n.ico)}</span>${n.t}${navBadge(n.v)}</div>`; }
-/* ¿A qué sección pertenece una vista? */
-const VIEW_SECTION = {};
-NAV_TREE.forEach(n=>n.children.forEach(c=>{ VIEW_SECTION[c.v]=n.key; }));
-VIEW_SECTION.miplan="mialma";
-function sectionOfView(v){
-  if(VIEW_SECTION[v]) return VIEW_SECTION[v];
-  if(SANT_VIEWS.includes(v)) return "santuario";
-  return null;
-}
-const SECTION_DEFAULT={hoy:"hoy",clientes:"centro",trabajo:"proyectos",crecer:"anuncios",dinero:"finanzas",mialma:"mialma",clan:"clanpanel",santuario:"santuario"};
-/* Portada de cada sección: su primera pestaña visible (Personalizar puede ocultar alguna). */
+/* ¿A qué submenú (sección) y a qué morada pertenece una vista? */
+function sectionOfView(v){ return VIEW_SECTION[v] || null; }
+function moradaOfView(v){ return VIEW_MORADA[v] || null; }
+const SECTION_DEFAULT={pulso:"hoy",vinculos:"centro",obra:"proyectos",difusion:"anuncios",alma:"mialma",clan:"clanpanel",santuario:"santuario"};
+/* Portada de cada submenú: su primera pestaña visible (Personalizar puede ocultar alguna). */
 function sectionDefault(key){ const k=moradaKids(key); return (k[0]&&k[0].v) || SECTION_DEFAULT[key]; }
-/* Secciones visibles para esta sesión, en orden. */
-function navSections(){
-  const out=NAV_MAIN.slice();
-  if(planAllows("clanpanel")) out.push("clan");
-  if(planAllows("santuario")) out.push("santuario");
-  return out;
-}
-const SANT_NAV = { key:"santuario", ico:"🜁", ic:"santuario", t:"Santuario" };
-function navMeta(key){ return key==="santuario" ? SANT_NAV : NAV_BY_KEY[key]; }
-/* Número junto a la sección: la suma de sus pestañas (hoy: solicitudes nuevas). */
+/* Moradas visibles para esta sesión, en orden. */
+function moradasVisibles(){ return MORADAS.filter(m=>!m.plan || planAllows(m.plan)); }
+/* Submenús visibles, en orden (los usa el buscador). */
+function navSections(){ const out=[]; moradasVisibles().forEach(m=>m.grupos.forEach(g=>out.push(g.key))); return out; }
+function navMeta(key){ return GRUPOS[key]; }
+/* Número junto a un submenú: solicitudes nuevas en Vínculos, urgentes en Pulso. */
 function sectionBadge(key){
-  if(key==="clientes") return navBadge("centro");
-  if(key==="hoy" && typeof hoyBadge==="function") return hoyBadge();
+  if(key==="vinculos") return navBadge("centro");
+  if(key==="pulso") return navBadge("hoy");
   return "";
 }
-function navSectionItem(key){
-  const m=navMeta(key), active=sectionOfView(state.view)===key;
-  return `<div class="nav-item ${active?'active':''}" data-view="${sectionDefault(key)}"${active?' aria-current="page"':''}><span class="ico">${ANIMA_ICON(m.ic, m.ico)}</span>${m.t}${sectionBadge(key)}</div>`;
+/* Moradas desplegables: arrancan abiertas y recuerdan si el Alma las cierra. */
+function reinoOpen(key){ if(!state.navOpen) state.navOpen={}; return state.navOpen[key]!==false; }
+function toggleReino(key){ if(!state.navOpen) state.navOpen={}; state.navOpen[key]=!reinoOpen(key); save(); renderNav(); }
+function navMorada(m){
+  const grupos=m.grupos.map(g=>({ g, kids:moradaKids(g.key) })).filter(x=>x.kids.length);
+  if(!grupos.length) return "";
+  const activa=moradaOfView(state.view)===m.key, open=reinoOpen(m.key)||activa;
+  const dentro=grupos.map(({g,kids})=>(grupos.length>1?`<div class="nav-sublabel"><span>${ANIMA_ICON(g.ic,g.ico)}</span>${esc(g.t)}${sectionBadge(g.key)&&!open?sectionBadge(g.key):""}</div>`:"")+kids.map(c=>navItem(c,true)).join("")).join("");
+  return `<div class="nav-group ${open?'open':''} ${activa?'has-active':''}" data-reino="${m.key}" role="button" tabindex="0" aria-expanded="${open}">
+      <span class="ico">${ANIMA_ICON(m.ic, m.ico)}</span><span class="rt">${m.t}</span><span class="caret">⌄</span></div>`
+    + `<div class="nav-sub ${open?'open':''}"><div class="nav-sub-inner">${dentro}</div></div>`;
 }
 function renderNav(){
-  let h = navSections().map(navSectionItem).join("");
-  h += `<button type="button" class="nav-search" data-buscar title="Buscar (Ctrl+K)"><span class="ico">${ANIMA_ICON("vista","⌕")}</span>Buscar<kbd>Ctrl K</kbd></button>`;
+  let h = `<button type="button" class="nav-search" data-buscar title="Buscar (Ctrl+K)"><span class="ico">${ANIMA_ICON("vista","⌕")}</span>Buscar<kbd>Ctrl K</kbd></button>`;
+  h += moradasVisibles().map(navMorada).join("");
   // El bloque Creador se oculta mientras se previsualiza un plan (vista fiel).
   if(isCreator && !state.viewAs){
     h+=`<div class="nav-label">Creador</div>`
@@ -312,11 +316,10 @@ function renderNav(){
   renderBottomNav();
 }
 /* ===========================================================
-   BARRA INFERIOR (móvil): las cinco secciones del día a día.
-   Mi Alma, Clan y Santuario viven en el menú de tu Alma (arriba) y en
-   el buscador, para que la barra no se llene.
+   BARRA INFERIOR (móvil): los submenús del Taller y Mi Alma.
+   Clan y Santuario viven en el menú de tu Alma (arriba) y en el buscador.
    =========================================================== */
-const BOTNAV = ["hoy","clientes","trabajo","crecer","dinero"];
+const BOTNAV = ["pulso","vinculos","obra","difusion","alma"];
 function renderBottomNav(){
   const bn=document.getElementById("botnav"); if(!bn) return;
   const cur=sectionOfView(state.view);
@@ -340,7 +343,7 @@ function renderWho(){
 
 /* ---------- Topbar ---------- */
 const TITLES = {
-  hoy:["Hoy","Lo que pide atención, tus tareas y las revisiones automáticas."],
+  hoy:["Pulso del Taller","El latido de tu trabajo: lo que pide atención, el flujo de tus obras y los rituales que trabajan solos."],
   mialma:["Mi Alma","Tu espacio privado: identidad, actividad y pulso de hoy."],
   trayectoria:["Trayectoria","La historia de tu Alma, hito a hito."],
   portafolio:["Portafolio","Las obras que te representan."],
@@ -459,13 +462,11 @@ function moradaKids(sec){
   if(sec==="santuario"){
     kids.push({v:"santuario",t:"Fogón",ico:"🜁",ic:"santuario"});
     if(me().santuario){ kids.push({v:"sant_almas",t:"Almas",ico:"☺",ic:"constelacion"},{v:"sant_tareas",t:"Tareas",ico:"▦",ic:"obra"},{v:"sant_proyectos",t:"Proyectos",ico:"◷",ic:"proceso"},{v:"sant_cal",t:"Calendario",ico:"☷",ic:"agenda"},{v:"sant_informes",t:"Informes",ico:"📄",ic:"documento"}); }
-  } else if(NAV_BY_KEY[sec]){
-    kids=NAV_BY_KEY[sec].children.slice();
-    if(sec==="mialma") kids.push({v:"miplan",t:"Plan",ico:"❖",ic:"forma"});
-  }
+  } else if(GRUPOS[sec]) kids=GRUPOS[sec].kids.slice();
   return kids.filter(c=>planAllows(c.v) && cfg.modules[c.v]!==false);
 }
-const MORADA_LABEL={hoy:"Hoy",clientes:"Clientes",trabajo:"Trabajo",crecer:"Crecer",dinero:"Dinero",mialma:"Mi Alma",clan:"Clan",santuario:"Santuario"};
+/* Rótulo de la fila de pestañas: la morada y su submenú ("Taller · Obra"). */
+const MORADA_LABEL={pulso:"Taller · Pulso",vinculos:"Taller · Vínculos",obra:"Taller · Obra",difusion:"Taller · Difusión",alma:"Mi Alma",clan:"Clan",santuario:"Santuario"};
 function moradaTabs(view){
   const sec=sectionOfView(view); if(!sec) return "";
   const kids=moradaKids(sec);
@@ -4704,6 +4705,7 @@ document.addEventListener("touchstart", e=>{ _downTarget=(e.touches&&e.touches[0
 function bdClose(e, id){ return e.target.id===id && (!_downTarget || _downTarget===e.target || _downTarget.id===id); }
 
 document.addEventListener("click", e=>{
+  const rn=e.target.closest("[data-reino]"); if(rn){ toggleReino(rn.dataset.reino); return; }
   // Chispa a una Huella y Vínculo entre Almas tienen prioridad (van dentro de
   // tarjetas que abren la Huella o visitan el Alma).
   const spk=e.target.closest("[data-spark]"); if(spk){ doSpark(spk.dataset.spark); return; }
@@ -5042,10 +5044,11 @@ function sharePortfolio(){ const a=me(); if(!a.live){ alert("Crea tu Alma para t
 
 /* ---------- Tutorial guiado por LUMBRE ---------- */
 const TOUR=[
-  {sel:"#nav", selMobile:".botnav", title:"Tu menú", text:"Seis secciones: Hoy, Clientes, Trabajo, Crecer, Dinero y Mi Alma. Cada una guarda sus pestañas dentro. En el celular viven abajo, y puedes deslizar para cambiar."},
-  {sel:".hoy-sug", title:"Lo que pide atención", text:"ANIMA revisa tus solicitudes, trabajos, cobros, tienda y anuncios, y te deja aquí las tareas sugeridas del día. Ábrelas, conviértelas en tarea o déjalas para mañana."},
-  {sel:".hoy-auto", title:"Automatizaciones", text:"Las revisiones que ANIMA hace sola mientras la app está abierta. Puedes apagar las que no quieras."},
-  {sel:"#nav [data-buscar]", selMobile:"#buscarBtn", title:"Buscar", text:"Ctrl K (o el botón Buscar) salta a cualquier pantalla, proyecto o vínculo en segundos."}
+  {sel:"#nav", selMobile:".botnav", title:"Tu menú", text:"El Taller es la matriz de tu trabajo: Pulso, Vínculos, Obra y Difusión viven dentro, cada uno con sus pestañas. Mi Alma guarda tu identidad. En el celular están abajo y puedes deslizar."},
+  {sel:".hoy-flujo", title:"El flujo del Taller", text:"Cada trabajo avanza de la solicitud al cobro. Aquí ves cuántos hay en cada tramo; toca uno para ir ahí."},
+  {sel:".hoy-sug", title:"Lo que pide tu Taller", text:"El Taller revisa tus solicitudes, obras, cobros, tienda y anuncios, y te deja aquí lo que pide atención. Ábrelo, conviértelo en tarea o déjalo para mañana."},
+  {sel:".hoy-auto", title:"Rituales del Taller", text:"Las revisiones que el Taller hace solo mientras ANIMA está abierta. Puedes apagar las que no quieras."},
+  {sel:"#nav [data-buscar]", selMobile:"#buscarBtn", title:"Buscar", text:"Ctrl K (o el botón Buscar) salta a cualquier pantalla, trabajo o vínculo en segundos."}
 ];
 function startTour(){ closeSide(); state.view="hoy"; renderAll(); setTimeout(()=>tourStep(0),360); }
 function tourStep(i){
