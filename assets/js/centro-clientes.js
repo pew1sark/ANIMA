@@ -23,13 +23,19 @@
    directo a la función y no se guarda en ninguna parte del
    navegador. En `state` solo quedan filtros de la pantalla.
 
+   PERSONAS Y ETIQUETAS
+   Quien llenó el formulario varias veces (mismo teléfono, correo o nombre
+   completo) se ve como una sola persona, con su historial de envíos; en la
+   base cada envío sigue siendo su fila. Las etiquetas son de la persona y
+   se guardan en `tags` de cada envío (migración 0150).
+
    Se carga ANTES que anima.js: aquí solo se declaran funciones.
    =========================================================== */
 
 const CC = { leads: undefined, conn: undefined, loading: false, busy: "", pick: null, draft: null, connectOpen: false, tplOpen: false,
-             q: "", ciudad: "", origen: "", fecha: "", campana: "", desde: "", hasta: "",
+             q: "", ciudad: "", origen: "", fecha: "", campana: "", etiqueta: "", desde: "", hasta: "",
              edit: false, nuevo: false, propios: new Set(),
-             sel: new Set(), alias: new Map(), campEdit: null, atrib: null, ver: 0 };
+             sel: new Set(), alias: new Map(), campEdit: null, atrib: null, ver: 0, pers: null };
 
 /* Rango de días: se mide en días del calendario local, no en horas. */
 const LEAD_FECHAS = [
@@ -71,9 +77,13 @@ const LEAD_TABS = [
   ["descartado", "Descartadas", l => l.status === "descartado"]
 ];
 const LEAD_ORDEN = [
-  ["recientes", "Más recientes"], ["antiguas", "Más antiguas"], ["nombre", "Nombre A–Z"],
-  ["ciudad", "Ciudad A–Z"], ["etapa", "Etapa"]
+  ["recientes", "Más recientes"], ["actividad", "Última actividad"], ["antiguas", "Más antiguas"],
+  ["envios", "Más envíos primero"], ["etapa", "Etapa"], ["etiqueta", "Etiqueta A–Z"],
+  ["nombre", "Nombre A–Z"], ["ciudad", "Ciudad A–Z"]
 ];
+const LEAD_SIN_ETIQUETA = "__sin";
+/* Una etiqueta es corta y cada persona lleva pocas: así siguen cabiendo en la fila. */
+const LEAD_TAG_LARGO = 30, LEAD_TAG_MAX = 12;
 /* Al pasar a una etapa se anota cuándo (si aún no estaba anotado). */
 const LEAD_SELLO = { revisado:"reviewed_at", contactado:"contacted_at", cotizado:"quoted_at", ganado:"won_at" };
 
@@ -129,14 +139,46 @@ async function leadTraerTodas(almaId){
 }
 /* Redibuja la pantalla, salvo que estés escribiendo en ella: Realtime puede
    traer una solicitud nueva a mitad de una nota y no hay que borrártela. */
-function leadsRefresh(force){
+function leadsRefresh(force, pos){
   try{ renderNav(); }catch(e){}
   if(state.view !== "centro") return;
   const f = document.activeElement;
   if(!force && f && f.closest && f.closest("#view") && /^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName)){ CC.pendiente = true; return; }
+  const p = pos || leadPosicion();
   renderView();
   if(CC.q) leadAplicarBusqueda();
+  leadVolver(p);
 }
+/* Redibujar reemplaza todo el HTML de la pantalla: el panel de la ficha nacía
+   de nuevo con su scroll en cero y el selector que tenías en la mano se perdía,
+   así que cambiar una etapa te mandaba arriba. Se anota dónde estabas (la
+   página, el panel y el campo con el foco) y se vuelve ahí después de dibujar. */
+function leadPosicion(){
+  const d = document.querySelector(".ld-drawer"), f = document.activeElement;
+  let foco = null;
+  if(f && f.closest && f.closest("#view")){
+    for(const at of ["data-leadstage", "data-leadfiltro", "data-leadorden"]){
+      if(!f.hasAttribute(at)) continue;
+      const v = f.getAttribute(at);
+      foco = "[" + at + (v ? '="' + (window.CSS && CSS.escape ? CSS.escape(v) : v) + '"' : "") + "]";
+      break;
+    }
+  }
+  return { y: window.scrollY || 0, d: d ? d.scrollTop : null, foco, enPanel: !!(f && f.closest && f.closest(".ld-drawer")) };
+}
+function leadVolver(p){
+  if(!p) return;
+  const poner = () => {
+    if(Math.abs((window.scrollY || 0) - p.y) > 1){ try{ window.scrollTo({ top: p.y, left: 0, behavior: "instant" }); }catch(e){ window.scrollTo(0, p.y); } }
+    const d = document.querySelector(".ld-drawer");
+    if(d && p.d != null && Math.abs(d.scrollTop - p.d) > 1) d.scrollTop = p.d;
+  };
+  poner();
+  if(p.foco){ const el = document.querySelector((p.enPanel ? ".ld-drawer " : "#view ") + p.foco); if(el && el.focus) try{ el.focus({ preventScroll: true }); }catch(e){} }
+  requestAnimationFrame(poner);
+}
+/* renderView del Centro, sin perder el lugar. */
+function leadVista(){ const p = leadPosicion(); renderView(); if(state.view === "centro" && CC.q) leadAplicarBusqueda(); leadVolver(p); }
 
 /* En directo: cada INSERT de una solicitud mía aparece sola. */
 function ensureLeadsRealtime(){
@@ -257,7 +299,7 @@ function leadDeAnuncio(l){
   const o = leadOrigen(l);
   return (o === "fb" || o === "ig" || o === "csv") && !leadEsChat(l) && !!(l.ad_id || l.campaign_name);
 }
-function leadTexto(l){ return deburr([l.full_name, l.phone, l.email, l.city, l.idea, l.measures, l.campaign_name, leadCampana(l), l.ad_name].filter(Boolean).join(" ")); }
+function leadTexto(l){ return deburr([l.full_name, l.phone, l.email, l.city, l.idea, l.measures, l.campaign_name, leadCampana(l), l.ad_name, ...leadTags(l)].filter(Boolean).join(" ")); }
 /* La campaña tal como llega de Meta, y el nombre propio que le puso el Alma.
    Todo lo que se muestra o se filtra usa el propio: dos campañas con el
    mismo nombre propio se ven como una sola. */
@@ -265,12 +307,154 @@ function leadCampanaMeta(l){ return String(l.campaign_name || "").trim(); }
 function leadCampana(l){ const k = leadCampanaMeta(l); return k ? (CC.alias.get(k) || k) : ""; }
 function leadCampanasMeta(nombre){ return [...new Set(leadsList().map(leadCampanaMeta).filter(k => k && (CC.alias.get(k) || k) === nombre))]; }
 
+/* ---------- personas: quien escribió más de una vez ----------
+   Meta trae una fila por cada vez que alguien llena el formulario. Aquí se
+   juntan las que comparten teléfono, correo o nombre completo, SOLO para
+   verlas juntas: en la base cada envío sigue siendo su propia fila y nada se
+   fusiona ni se borra. Un nombre de una sola palabra («María») no alcanza para
+   juntar, porque hay muchas; con nombre y apellido sí. */
+const leadT = l => new Date(l.lead_created_at).getTime() || 0;
+function leadActividad(l){
+  return Math.max(...[l.lead_created_at, l.reviewed_at, l.contacted_at, l.quoted_at, l.won_at].map(f => f ? new Date(f).getTime() || 0 : 0));
+}
+function leadClavesPersona(l){
+  const k = [];
+  const tel = leadWaNumero(l.phone); if(tel.length >= 8) k.push("t:" + tel);
+  const mail = String(l.email || "").trim().toLowerCase(); if(mail.includes("@")) k.push("m:" + mail);
+  const nom = deburr(l.full_name || "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  if(nom.split(" ").length >= 2) k.push("n:" + nom);
+  return k;
+}
+/* Une los envíos que comparten alguna clave (si A y B tienen el mismo teléfono
+   y B y C el mismo correo, los tres son la misma persona). La principal es la
+   más reciente: su etapa es la de la persona; las anteriores son su historial. */
+function leadPersonasCalcular(){
+  const L = leadsList(), padre = L.map((_, i) => i);
+  const raiz = i => { while(padre[i] !== i){ padre[i] = padre[padre[i]]; i = padre[i]; } return i; };
+  const visto = new Map();
+  L.forEach((l, i) => leadClavesPersona(l).forEach(k => {
+    if(!visto.has(k)){ visto.set(k, i); return; }
+    const a = raiz(visto.get(k)), b = raiz(i); if(a !== b) padre[b] = a;
+  }));
+  const grupos = new Map();
+  L.forEach((l, i) => { const r = raiz(i); if(!grupos.has(r)) grupos.set(r, []); grupos.get(r).push(l); });
+  const deLead = new Map(), personas = [];
+  for(const xs of grupos.values()){
+    xs.sort((a, b) => leadT(b) - leadT(a) || String(b.id).localeCompare(String(a.id)));
+    const pe = { id: String(xs[0].id), leads: xs, principal: xs[0], tags: leadTagsUnion(xs),
+                 actividad: Math.max(...xs.map(leadActividad)) };
+    pe.texto = xs.map(leadTexto).join(" ") + " " + pe.tags.map(deburr).join(" ");
+    personas.push(pe); xs.forEach(l => deLead.set(String(l.id), pe));
+  }
+  return { personas, deLead, src: L, n: L.length };
+}
+/* Se calcula una vez por dibujo (vCentro); si la lista cambió desde entonces, de nuevo. */
+function leadPersonasAlDia(){
+  const L = leadsList();
+  if(!CC.pers || CC.pers.src !== L || CC.pers.n !== L.length) CC.pers = leadPersonasCalcular();
+  return CC.pers;
+}
+function leadPersona(l){
+  if(!l) return null;
+  return leadPersonasAlDia().deLead.get(String(l.id)) || { id: String(l.id), leads: [l], principal: l, tags: leadTags(l), actividad: leadActividad(l), texto: leadTexto(l) };
+}
+const leadAgrupado = () => state.leadAgrupar !== false;
+/* Por qué se juntaron: lo que comparten con la solicitud abierta. */
+function leadPorQueJuntas(l, otra){
+  const a = new Set(leadClavesPersona(l)), b = leadClavesPersona(otra).filter(k => a.has(k)).map(k => k[0]);
+  return [b.includes("t") && "teléfono", b.includes("m") && "correo", b.includes("n") && "nombre"].filter(Boolean).join(" y ");
+}
+
+/* ---------- etiquetas ----------
+   Son de la persona: se guardan en cada uno de sus envíos (columna `tags`,
+   migración 0150), así el filtro y la búsqueda las encuentran vengan de donde
+   vengan. Se comparan sin tildes ni mayúsculas para que «Urgente» y «urgente»
+   sean la misma. */
+function leadTags(l){ return Array.isArray(l && l.tags) ? l.tags.filter(t => t && String(t).trim()) : []; }
+function leadTagNorm(t){ return String(t || "").replace(/\s+/g, " ").trim().slice(0, LEAD_TAG_LARGO); }
+function leadTagsUnion(xs){
+  const out = [], vistos = new Set();
+  xs.forEach(l => leadTags(l).forEach(t => { const k = deburr(t); if(k && !vistos.has(k)){ vistos.add(k); out.push(t); } }));
+  return out.sort((a, b) => a.localeCompare(b, "es"));
+}
+/* Todas las etiquetas en uso, con cuántas personas (o solicitudes) llevan cada una. */
+function leadEtiquetasEnUso(){
+  const m = new Map(), agr = leadAgrupado();
+  const contar = tags => tags.forEach(t => { const k = deburr(t), c = m.get(k) || { t, n: 0 }; c.n++; m.set(k, c); });
+  if(agr) leadPersonasAlDia().personas.forEach(pe => contar(pe.tags));
+  else leadsList().forEach(l => contar(leadPersona(l).tags));
+  return [...m.entries()].sort((x, y) => y[1].n - x[1].n || x[1].t.localeCompare(y[1].t, "es"));
+}
+/* Un color estable por etiqueta, sacado de su nombre. */
+function leadTagTono(t){ let h = 0; for(const ch of deburr(t)) h = (h * 31 + ch.codePointAt(0)) >>> 0; return h % 360; }
+function leadTagHTML(t, attrs){
+  return `<span class="ld-tag" style="--h:${leadTagTono(t)}" ${attrs || ""}>${esc(t)}</span>`;
+}
+/* Agrega o quita una etiqueta a varias personas. Cada envío de una persona
+   queda con el mismo juego de etiquetas. Un error devuelve todo como estaba. */
+async function leadEtiquetasCambiar(personas, cambio){
+  const tag = leadTagNorm(cambio.mas || cambio.menos), k = deburr(tag);
+  if(!k) return 0;
+  const porJuego = new Map(), antes = [];
+  let llenas = 0;
+  for(const pe of personas){
+    let tags = leadTagsUnion(pe.leads);
+    if(cambio.mas && !tags.some(t => deburr(t) === k)){
+      if(tags.length >= LEAD_TAG_MAX){ llenas++; continue; }
+      tags = [...tags, tag].sort((a, b) => a.localeCompare(b, "es"));
+    }
+    if(cambio.menos) tags = tags.filter(t => deburr(t) !== k);
+    const clave = JSON.stringify(tags);
+    pe.leads.forEach(l => {
+      if(JSON.stringify(leadTags(l)) === clave) return;
+      antes.push({ l, tags: l.tags, nuevo: tags });
+      if(!porJuego.has(clave)) porJuego.set(clave, []);
+      porJuego.get(clave).push(l.id);
+    });
+  }
+  if(llenas) toast(`${llenas === 1 ? "Una persona ya tiene" : llenas + " personas ya tienen"} ${LEAD_TAG_MAX} etiquetas: quita alguna primero.`);
+  if(!porJuego.size) return 0;
+  antes.forEach(x => { x.l.tags = x.nuevo; });
+  CC.pers = null;
+  try{
+    for(const [clave, ids] of porJuego){
+      /* De a 200: la lista de ids va en la dirección de la consulta. */
+      for(let i = 0; i < ids.length; i += 200){
+        const r = await Cloud.client.from("client_leads").update({ tags: JSON.parse(clave) }).in("id", ids.slice(i, i + 200));
+        if(r.error) throw r.error;
+      }
+    }
+  }catch(err){
+    antes.forEach(x => { x.l.tags = x.tags; }); CC.pers = null;
+    const falta = /tags/i.test(String(err.message || "")) || err.code === "PGRST204" || err.code === "42703";
+    toast(falta ? "Las etiquetas aún no están activas en la base: falta aplicar la migración 0150." : "No se pudo guardar la etiqueta: " + (err.message || err));
+    leadsRefresh(true);
+    return -1;
+  }
+  leadsRefresh(true);
+  return personas.length - llenas;
+}
+async function leadEtiquetarAbierta(tag, quitar){
+  const l = leadById(state.leadOpen); if(!l) return;
+  tag = leadTagNorm(tag); if(!tag) return;
+  const n = await leadEtiquetasCambiar([leadPersona(l)], quitar ? { menos: tag } : { mas: tag });
+  if(n > 0 && !quitar) requestAnimationFrame(() => { const i = document.getElementById("ldTagIn"); if(i){ i.value = ""; i.focus({ preventScroll: true }); } });
+}
+async function leadEtiquetarSeleccion(tag){
+  tag = leadTagNorm(tag); if(!tag) return;
+  const personas = [...new Map([...CC.sel].map(leadById).filter(Boolean).map(l => { const pe = leadPersona(l); return [pe.id, pe]; })).values()];
+  if(!personas.length) return;
+  const n = await leadEtiquetasCambiar(personas, { mas: tag });
+  if(n > 0) toast(`✓ «${tag}» en ${n} persona${n === 1 ? "" : "s"}`);
+  else if(n === 0) toast(`Ya tenían «${tag}».`);
+}
+
 function leadElegirFecha(k){
   CC.fecha = k; CC.ver = 0;
   /* «Elegir fechas» abre con el último mes puesto, para no partir de cero. */
   if(k === "rango" && !CC.desde && !CC.hasta){
     const d = new Date(); CC.hasta = leadYmd(d); d.setDate(d.getDate() - 29); CC.desde = leadYmd(d); }
-  renderView();
+  leadVista();
 }
 /* Primer y último día (AAAA-MM-DD, calendario local) del filtro de fecha elegido;
    null si no hay filtro. Una sola definición para la lista y para el ROAS. */
@@ -306,35 +490,61 @@ function leadRangoTexto(){
   return "del " + fmt(r[0], r[0].slice(0, 4) !== r[1].slice(0, 4)) + " al " + fmt(r[1], true);
 }
 
-/* Todos los filtros menos la pestaña: así las pestañas cuentan lo del periodo elegido. */
-function leadsSinPestana(){
-  let L = leadsList();
-  if(CC.ciudad) L = L.filter(l => deburr(leadCiudad(l)) === CC.ciudad);
-  if(CC.origen) L = L.filter(l => CC.origen === LEAD_ANUNCIOS ? leadDeAnuncio(l) : leadOrigen(l) === CC.origen);
-  if(CC.campana) L = L.filter(l => CC.campana === LEAD_SIN_CAMPANA ? !leadCampana(l) : leadCampana(l) === CC.campana);
+/* Lo que se lista es una «unidad»: { l: la solicitud que se muestra, p: su persona }.
+   Agrupado, hay una unidad por persona y se muestra su envío más reciente; sin
+   agrupar, una por solicitud. Así las pestañas, el orden y la lista cuentan lo mismo. */
+function leadPasaFiltros(l){
+  if(CC.ciudad && deburr(leadCiudad(l)) !== CC.ciudad) return false;
+  if(CC.origen && !(CC.origen === LEAD_ANUNCIOS ? leadDeAnuncio(l) : leadOrigen(l) === CC.origen)) return false;
+  if(CC.campana && !(CC.campana === LEAD_SIN_CAMPANA ? !leadCampana(l) : leadCampana(l) === CC.campana)) return false;
   const w = leadVentana();
-  if(w) L = L.filter(l => { const t = new Date(l.lead_created_at).getTime(); return t >= w[0] && t < w[1]; });
-  return L;
+  if(w){ const t = leadT(l); if(!(t >= w[0] && t < w[1])) return false; }
+  return true;
+}
+function leadEtiquetaPasa(tags){
+  if(!CC.etiqueta) return true;
+  if(CC.etiqueta === LEAD_SIN_ETIQUETA) return !tags.length;
+  return tags.some(t => deburr(t) === CC.etiqueta);
+}
+/* Todos los filtros menos la pestaña: así las pestañas cuentan lo del periodo elegido.
+   Una persona entra si alguno de sus envíos cumple el filtro. */
+function leadsSinPestana(){
+  if(leadAgrupado()){
+    return leadPersonasAlDia().personas.filter(pe => leadEtiquetaPasa(pe.tags) && pe.leads.some(leadPasaFiltros))
+      .map(pe => ({ l: pe.principal, p: pe }));
+  }
+  return leadsList().filter(leadPasaFiltros).map(l => ({ l, p: leadPersona(l) })).filter(u => leadEtiquetaPasa(u.p.tags));
 }
 function leadsFiltrados(){
   const tab = LEAD_TABS.find(t => t[0] === (state.leadTab || "activas")) || LEAD_TABS[0];
-  const L = leadsSinPestana().filter(tab[2]);
-  const t = l => new Date(l.lead_created_at).getTime();
+  const U = leadsSinPestana().filter(u => tab[2](u.l));
+  const t = u => leadT(u.l), agr = leadAgrupado();
+  const act = u => agr ? u.p.actividad : leadActividad(u.l);
+  const tag1 = u => (u.p.tags[0] || "").toLocaleLowerCase("es");
   const cmp = {
     recientes: (a, b) => t(b) - t(a),
+    actividad: (a, b) => act(b) - act(a) || t(b) - t(a),
     antiguas:  (a, b) => t(a) - t(b),
-    nombre:    (a, b) => String(a.full_name || "~").localeCompare(String(b.full_name || "~"), "es"),
-    ciudad:    (a, b) => (leadCiudad(a) || "~").localeCompare(leadCiudad(b) || "~", "es") || t(b) - t(a),
-    etapa:     (a, b) => ((LEAD_ESTADOS[a.status] || {}).i - (LEAD_ESTADOS[b.status] || {}).i) || t(b) - t(a)
+    envios:    (a, b) => b.p.leads.length - a.p.leads.length || t(b) - t(a),
+    nombre:    (a, b) => String(a.l.full_name || "~").localeCompare(String(b.l.full_name || "~"), "es"),
+    ciudad:    (a, b) => (leadCiudad(a.l) || "~").localeCompare(leadCiudad(b.l) || "~", "es") || t(b) - t(a),
+    etapa:     (a, b) => ((LEAD_ESTADOS[a.l.status] || {}).i - (LEAD_ESTADOS[b.l.status] || {}).i) || t(b) - t(a),
+    etiqueta:  (a, b) => (!tag1(a) - !tag1(b)) || tag1(a).localeCompare(tag1(b), "es") || t(b) - t(a)
   }[state.leadOrden || "recientes"] || ((a, b) => t(b) - t(a));
-  return L.slice().sort(cmp);
+  return U.slice().sort(cmp);
+}
+/* «12 personas» agrupado, «12 solicitudes» sin agrupar. */
+function leadCuentaTexto(n){
+  const per = CC.fecha ? leadRangoTexto() : "";
+  const nom = leadAgrupado() ? (n === 1 ? " persona" : " personas") : (n === 1 ? " solicitud" : " solicitudes");
+  return n.toLocaleString("es") + nom + (per ? " " + per : "");
 }
 /* Buscar filtra en el sitio: el campo y el teclado no se mueven. */
 function leadAplicarBusqueda(){
   const q = deburr(CC.q || "").split(" ").filter(Boolean); let n = 0;
   if(q.length) leadDibujarResto();
   document.querySelectorAll(".ld-row[data-q]").forEach(el => { const ok = q.every(w => el.dataset.q.includes(w)); el.hidden = !ok; if(ok) n++; });
-  const c = document.getElementById("ldCount"); if(c) { const per = CC.fecha ? leadRangoTexto() : ""; c.textContent = n.toLocaleString("es") + (n === 1 ? " solicitud" : " solicitudes") + (per ? " " + per : ""); }
+  const c = document.getElementById("ldCount"); if(c) c.textContent = leadCuentaTexto(n);
   const v = document.getElementById("ldNone"); if(v) v.hidden = n > 0;
   leadSelPintar();
 }
@@ -359,9 +569,10 @@ function leadSelPintar(){
   bar.hidden = !n;
   if(!n){ bar.innerHTML = ""; return; }
   if(CC.busy === "masivo") return;
-  bar.innerHTML = `<b>${n} seleccionada${n===1?"":"s"}</b>
+  bar.innerHTML = `<b>${n} seleccionada${n===1?"":"s"}${leadAgrupado() ? ` <small class="muted">· cambia el envío más reciente de cada persona</small>` : ""}</b>
     ${!todas && vis.length > n ? `<button class="ld-selbtn" data-leadselvis>Seleccionar las ${vis.length}</button>` : ""}
     <label class="ld-selmove"><span>Mover a</span><select data-leadselstage aria-label="Cambiar la etapa de las seleccionadas"><option value="">Elegir etapa…</option>${LEAD_ETAPAS.map(([k, t]) => `<option value="${k}">${t}</option>`).join("")}</select></label>
+    <label class="ld-selmove"><span>Etiquetar</span><select data-leadseltag aria-label="Poner una etiqueta a las seleccionadas"><option value="">Elegir etiqueta…</option>${leadEtiquetasEnUso().map(([k, c]) => `<option value="${esc(c.t)}">${esc(c.t)}</option>`).join("")}<option value="__nueva">＋ Nueva etiqueta…</option></select></label>
     <button class="ld-selbtn is-out" data-leadseldescartar>Descartar</button>
     <button class="ld-selbtn is-x" data-leadselnone aria-label="Quitar la selección">✕</button>`;
 }
@@ -374,6 +585,7 @@ async function leadEtapaVarias(ids, st){
   const taller = (st === "cotizado" || st === "ganado") ? ls.filter(l => !leadProyecto(me(), l)).length : 0;
   if(taller > 1 && !confirm(`Se crearán ${taller} proyectos en el Taller (uno por cliente). ¿Seguir?`)) return;
   const antes = ls.map(l => ({ id: l.id, status: l.status }));
+  const pos = leadPosicion();
   CC.busy = "masivo";
   const bar = document.getElementById("ldSelBar"); if(bar) bar.innerHTML = `<b><span class="ld-spin"></span>Moviendo ${ls.length}…</b>`;
   try{
@@ -391,7 +603,7 @@ async function leadEtapaVarias(ids, st){
       }
     }
     CC.sel.clear(); CC.busy = "";
-    leadsRefresh(true);
+    leadsRefresh(true, pos);
     leadToastDeshacer(`✓ ${ls.length} movida${ls.length===1?"":"s"} a «${LEAD_ESTADOS[st].t}»${taller ? " · " + taller + " proyecto" + (taller===1?"":"s") + " en el Taller" : ""}`, taller ? null : antes);
   }catch(err){ CC.busy = ""; toast("No se pudieron mover: " + (err.message || err)); loadLeads(); }
 }
@@ -427,7 +639,7 @@ async function leadCampRenombrar(nombre, nuevo){
     if(quitar.length){ const r = await Cloud.client.from("lead_campaign_names").delete().eq("alma_id", a.almaId).in("campaign_name", quitar); if(r.error) throw r.error; }
     poner.forEach(m => CC.alias.set(m, nuevo)); quitar.forEach(m => CC.alias.delete(m));
     if(CC.campana === nombre) CC.campana = nuevo || (meta.length === 1 ? meta[0] : "");
-    CC.campEdit = null; renderView();
+    CC.campEdit = null; leadVista();
     toast(otra ? `✓ Unida con «${nuevo}»` : nuevo && poner.length ? `✓ Ahora se llama «${nuevo}»` : "✓ Volvió al nombre de Meta");
   }catch(err){ toast("No se pudo guardar el nombre: " + (err.message || err)); }
 }
@@ -468,12 +680,21 @@ function leadEtapaSelect(l, extra){
     LEAD_ETAPAS.map(([k, t]) => `<option value="${k}" ${k===l.status?"selected":""}>${t}</option>`).join("") + `</select>`;
 }
 
-/* Una fila de la lista (también la usa «Ver más» y la búsqueda, sin redibujar todo). */
-function leadFilaHTML(l){
+/* Una fila de la lista (también la usa «Ver más» y la búsqueda, sin redibujar todo).
+   Recibe una unidad { l, p } (o una solicitud suelta). */
+function leadFilaHTML(u){
+  const l = u.l || u, pe = u.p || leadPersona(l), agr = leadAgrupado();
   const wa = leadWaNumero(l.phone);
   const sel = CC.sel.has(String(l.id));
-  return `<div class="ld-row ${l.status==='nuevo'?'is-new':''} ${String(state.leadOpen)===String(l.id)?'is-open':''} ${sel?'is-sel':''}" role="row" tabindex="0" data-leadopen="${esc(l.id)}" data-q="${esc(leadTexto(l))}">
-      <div class="ld-c ld-name" role="cell"><label class="ld-chk" data-leadchk title="Seleccionar"><input type="checkbox" data-leadsel="${esc(l.id)}" ${sel?"checked":""} aria-label="Seleccionar a ${esc(leadNombre(l))}"></label><span class="ld-av ${leadEsChat(l) ? "is-chat" : ""}">${leadEsChat(l) ? "💬" : initials(l.full_name || "?")}</span><div><b>${esc(leadNombre(l))}</b><small>${esc(l.phone || l.email || (leadEsChat(l) ? "Responde en el chat de Meta" : "Sin contacto"))}</small></div></div>
+  const envios = pe.leads.length;
+  /* Las anteriores de esa persona: ¿ya se cotizó o ganó alguna? Sirve para reconocer a quien vuelve. */
+  const previas = pe.leads.filter(x => x !== l);
+  const antes = previas.find(x => x.status === "ganado") ? "ya ganada antes" : previas.find(x => x.status === "cotizado") ? "ya cotizada antes" : "";
+  const badge = envios > 1 ? `<span class="ld-envios" title="${esc("Escribió " + envios + " veces" + (antes ? " · " + antes : ""))}">${envios} envíos${antes ? " · " + esc(antes) : ""}</span>` : "";
+  const tags = pe.tags.length ? `<span class="ld-tags">${pe.tags.map(t => leadTagHTML(t, `data-leadtagfiltro="${esc(deburr(t))}" role="button" tabindex="0" title="Ver solo «${esc(t)}»"`)).join("")}</span>` : "";
+  const q = agr ? pe.texto : leadTexto(l) + " " + pe.tags.map(deburr).join(" ");
+  return `<div class="ld-row ${l.status==='nuevo'?'is-new':''} ${String(state.leadOpen)===String(l.id)?'is-open':''} ${sel?'is-sel':''}" role="row" tabindex="0" data-leadopen="${esc(l.id)}" data-q="${esc(q)}">
+      <div class="ld-c ld-name" role="cell"><label class="ld-chk" data-leadchk title="Seleccionar"><input type="checkbox" data-leadsel="${esc(l.id)}" ${sel?"checked":""} aria-label="Seleccionar a ${esc(leadNombre(l))}"></label><span class="ld-av ${leadEsChat(l) ? "is-chat" : ""}">${leadEsChat(l) ? "💬" : initials(l.full_name || "?")}</span><div><b>${esc(leadNombre(l))}</b><small>${esc(l.phone || l.email || (leadEsChat(l) ? "Responde en el chat de Meta" : "Sin contacto"))}</small>${badge || tags ? `<span class="ld-meta">${badge}${tags}</span>` : ""}</div></div>
       <div class="ld-c ld-etapa" role="cell">${leadEtapaSelect(l)}</div>
       <div class="ld-c ld-city" role="cell" data-med="${l.measures ? " · " + esc(l.measures) : ""}">${esc(l.city || "—")}</div>
       <div class="ld-c ld-med" role="cell">${esc(l.measures || "—")}</div>
@@ -495,15 +716,20 @@ function vCentro(a){
     return `<div class="grid"><div class="card s12"><p class="muted">No se pudieron cargar las solicitudes.</p><button class="btn sm" data-leadreload>Reintentar</button></div></div>`;
   }
   const L = leadsList();
+  CC.pers = leadPersonasCalcular();
+  const agr = leadAgrupado();
   const tabActual = state.leadTab || "activas";
   const enFiltro = leadsSinPestana();
-  const tabs = LEAD_TABS.map(([k, t, f]) => { const n = enFiltro.filter(f).length;
+  const tabs = LEAD_TABS.map(([k, t, f]) => { const n = enFiltro.filter(u => f(u.l)).length;
     return `<button class="ld-tab ${tabActual===k?'on':''}" data-leadtab="${k}" ${tabActual===k?'aria-current="true"':''}>${t}<span>${n}</span></button>`; }).join("");
 
   const hoy0 = new Date(); hoy0.setHours(0,0,0,0);
   const nHoy = L.filter(l => new Date(l.lead_created_at) >= hoy0).length;
   const resp = leadRespuestaMedia();
-  const resumen = [`${L.length.toLocaleString("es")} solicitud${L.length===1?"":"es"}`, nHoy ? `${nHoy} hoy` : "", resp ? `respondes en ${resp} en promedio` : ""].filter(Boolean).join(" · ");
+  const nPers = CC.pers.personas.length, nRepiten = CC.pers.personas.filter(pe => pe.leads.length > 1).length;
+  const resumen = [`${L.length.toLocaleString("es")} solicitud${L.length===1?"":"es"}`,
+    nPers < L.length ? `${nPers.toLocaleString("es")} persona${nPers===1?"":"s"} (${nRepiten} escribieron más de una vez)` : "",
+    nHoy ? `${nHoy} hoy` : "", resp ? `respondes en ${resp} en promedio` : ""].filter(Boolean).join(" · ");
 
   /* Ciudades sin importar mayúsculas ni tildes, las con más solicitudes primero. */
   const porCiudad = new Map();
@@ -516,7 +742,9 @@ function vCentro(a){
   L.forEach(l => { const k = leadCampana(l); if(k){ if(!porCampana.has(k)) porCampana.set(k, []); porCampana.get(k).push(l); } });
   const campanas = [...porCampana.entries()].sort((x, y) => y[1].length - x[1].length);
   const sinCampana = L.some(l => !leadCampana(l));
-  const hayFiltro = CC.ciudad || CC.origen || CC.fecha || CC.campana;
+  const hayFiltro = CC.ciudad || CC.origen || CC.fecha || CC.campana || CC.etiqueta;
+  const etiquetas = leadEtiquetasEnUso();
+  const sinEtiqueta = (agr ? CC.pers.personas.filter(pe => !pe.tags.length).length : L.filter(l => !leadPersona(l).tags.length).length);
   const fechaBtn = ([k, t]) => `<button class="ld-chip ${CC.fecha===k?'on':''}" data-leadfecha="${k}" ${CC.fecha===k?'aria-pressed="true"':'aria-pressed="false"'}>${esc(t)}</button>`;
   const filtros = `<div class="ld-filters">
       <label class="ld-search"><span aria-hidden="true">⌕</span><input id="leadQ" type="search" placeholder="Buscar por nombre, teléfono o ciudad" value="${esc(CC.q)}" autocomplete="off" enterkeyhint="search"></label>
@@ -530,7 +758,9 @@ function vCentro(a){
         <label class="ld-fsel"><span>📍 Ciudad</span><select class="ld-sel ${CC.ciudad?'on':''}" data-leadfiltro="ciudad">${opt("", "Todas (" + ciudades.length + ")", CC.ciudad)}${ciudades.map(([k, c]) => opt(k, c.t + " · " + c.n, CC.ciudad)).join("")}</select></label>
         <label class="ld-fsel"><span>Origen</span><select class="ld-sel ${CC.origen?'on':''}" data-leadfiltro="origen">${opt("", "Todo", CC.origen)}${opt(LEAD_ANUNCIOS, "Solo de anuncios de Meta · " + nAnuncios, CC.origen)}${Object.entries(LEAD_ORIGEN_T).map(([k, t]) => opt(k, t, CC.origen)).join("")}</select></label>
         ${campanas.length ? `<label class="ld-fsel"><span>Campaña</span><select class="ld-sel ${CC.campana?'on':''}" data-leadfiltro="campana">${opt("", "Todas", CC.campana)}${campanas.map(([k]) => opt(k, k, CC.campana)).join("")}${sinCampana ? opt(LEAD_SIN_CAMPANA, "Sin campaña", CC.campana) : ""}</select></label>` : ""}
+        <label class="ld-fsel"><span>🏷 Etiqueta</span><select class="ld-sel ${CC.etiqueta?'on':''}" data-leadfiltro="etiqueta">${opt("", etiquetas.length ? "Todas (" + etiquetas.length + ")" : "Aún no hay", CC.etiqueta)}${etiquetas.map(([k, c]) => opt(k, c.t + " · " + c.n, CC.etiqueta)).join("")}${etiquetas.length && sinEtiqueta ? opt(LEAD_SIN_ETIQUETA, "Sin etiqueta · " + sinEtiqueta, CC.etiqueta) : ""}</select></label>
         <label class="ld-fsel"><span>Orden</span><select class="ld-sel" data-leadorden>${LEAD_ORDEN.map(([k, t]) => opt(k, t, state.leadOrden || "recientes")).join("")}</select></label>
+        <button class="ld-chip ${agr?'on':''}" data-leadagrupar aria-pressed="${agr}" title="${agr ? "Ver cada envío por separado" : "Juntar los envíos de la misma persona (mismo teléfono, correo o nombre)"}">👥 Agrupar por persona</button>
         ${hayFiltro ? `<button class="ld-clear" data-leadlimpiar>Quitar filtros</button>` : ""}
       </div>
       ${CC.origen === LEAD_ANUNCIOS ? `<p class="ld-fnota muted">Solo formularios que llegaron desde un anuncio pagado, como los cuenta el Administrador de anuncios de Meta. Para comparar, elige el mismo periodo que tienes allá.</p>` : ""}
@@ -551,7 +781,7 @@ function vCentro(a){
 
   const lista = leadsFiltrados();
   /* Solo quedan seleccionadas las que siguen en esta lista. */
-  const enLista = new Set(lista.map(l => String(l.id)));
+  const enLista = new Set(lista.map(u => String(u.l.id)));
   CC.sel.forEach(id => { if(!enLista.has(id)) CC.sel.delete(id); });
   requestAnimationFrame(() => { if(CC.q) leadAplicarBusqueda(); leadSelPintar(); });
   /* Se dibuja un tramo; el resto queda en CC.resto para «Ver más» y para buscar. */
@@ -560,8 +790,7 @@ function vCentro(a){
   CC.resto = CC.q ? [] : lista.slice(ver);
   const filas = dibujar.map(leadFilaHTML).join("");
   const quedan = CC.resto.length;
-  const periodo = CC.fecha ? leadRangoTexto() : "";
-  const total = lista.length.toLocaleString("es") + " solicitud" + (lista.length===1?"":"es") + (periodo ? " " + periodo : "");;
+  const total = leadCuentaTexto(lista.length);
 
   const vacio = !L.length
     ? `<div class="ld-empty"><b>Todavía no llega ninguna solicitud.</b><span>${CC.conn ? "Cuando alguien llene el formulario de tu anuncio aparecerá aquí, sola." : "Conecta tu página de Facebook o importa el CSV de Meta."}</span></div>`
@@ -688,6 +917,32 @@ function leadTallerHTML(a, l){
   </div>`;
 }
 
+/* Etiquetas de la persona en la ficha: se quitan con ✕ y se agregan escribiendo
+   (con las que ya usas como sugerencia, a un toque). */
+function leadEtiquetasPanelHTML(l){
+  const pe = leadPersona(l), mias = new Set(pe.tags.map(deburr));
+  const otras = leadEtiquetasEnUso().filter(([k]) => !mias.has(k)).slice(0, 12);
+  return `<div class="ld-dsec"><span class="ld-lbl">Etiquetas${pe.leads.length > 1 ? " · de la persona" : ""}</span>
+    <div class="ld-tags ld-tags-ed">${pe.tags.length ? pe.tags.map(t => `<span class="ld-tag" style="--h:${leadTagTono(t)}">${esc(t)}<button type="button" class="ld-tag-x" data-leadtagquitar="${esc(t)}" aria-label="Quitar ${esc(t)}">✕</button></span>`).join("") : `<span class="muted" style="font-size:13px">Sin etiquetas.</span>`}</div>
+    <div class="ld-tag-add"><input id="ldTagIn" maxlength="${LEAD_TAG_LARGO}" placeholder="Nueva etiqueta: urgente, volver a llamar, empresa…" autocomplete="off" enterkeyhint="done" aria-label="Nueva etiqueta"><button type="button" class="btn ghost sm" data-leadtagadd>Agregar</button></div>
+    ${otras.length ? `<div class="ld-tags ld-tags-sug">${otras.map(([k, c]) => `<button type="button" class="ld-tag is-sug" style="--h:${leadTagTono(c.t)}" data-leadtagsug="${esc(c.t)}">＋ ${esc(c.t)}</button>`).join("")}</div>` : ""}
+  </div>`;
+}
+/* Todos los envíos de esa persona, del más reciente al más antiguo. */
+function leadEnviosHTML(l){
+  const pe = leadPersona(l); if(pe.leads.length < 2) return "";
+  return `<div class="ld-dsec"><span class="ld-lbl">Escribió ${pe.leads.length} veces</span>
+    <div class="ld-envlist">${pe.leads.map(x => {
+      const est = LEAD_ESTADOS[x.status] || LEAD_ESTADOS.nuevo, esta = String(x.id) === String(l.id);
+      const por = esta ? "" : leadPorQueJuntas(l, x);
+      return `<button type="button" class="ld-env ${esta ? "is-cur" : ""}" ${esta ? "disabled" : `data-leadenvio="${esc(x.id)}"`}>
+        <span class="ld-env-t"><b>${esc(postDate(x.lead_created_at))}${esta ? " · esta" : ""}</b><small>${esc([leadCampana(x) || LEAD_ORIGEN_T[leadOrigen(x)], x.idea, por && "mismo " + por].filter(Boolean).join(" · "))}</small></span>
+        <span class="lb ${est.cls}">${esc(est.t)}</span></button>`;
+    }).join("")}</div>
+    <small class="muted">Se ven juntas porque comparten teléfono, correo o nombre completo. Cada envío sigue guardado por separado.</small>
+  </div>`;
+}
+
 /* Detalle en un panel lateral (hoja completa en el teléfono): la lista
    queda detrás, como en Meta. Con l = null es el alta manual. */
 function vLeadPanel(a, l){
@@ -717,6 +972,8 @@ function vLeadPanel(a, l){
       ${l.email ? `<a class="btn ghost sm" href="mailto:${esc(l.email)}">✉ Correo</a>` : ""}
     </div>
     <div class="ld-dsec"><span class="ld-lbl">Etapa</span>${leadEtapaSelect(l, "wide")}</div>
+    ${leadEtiquetasPanelHTML(l)}
+    ${leadEnviosHTML(l)}
     ${leadTallerHTML(a, l)}
     <div class="ld-dsec"><span class="ld-lbl">El muro <button class="ld-mini" data-leadedit="${esc(l.id)}">✎ Editar</button></span>
       ${dato("Ubicación", l.city)}${dato("Medidas", l.measures)}${dato("Idea del diseño", l.idea)}${dato("Fotos", l.photos_via)}
@@ -745,7 +1002,9 @@ function CC_open(id){
     leadPatch(id, { status:"revisado", reviewed_at:new Date().toISOString() }).catch(e => console.error(e));
   }
   CC.edit = false; CC.nuevo = false;
-  CC.anim = true; state.leadOpen = id; leadsRefresh(true); CC.anim = false;
+  /* La lista se queda donde estaba; el panel de otra solicitud parte arriba. */
+  const pos = leadPosicion(); pos.d = null; pos.foco = null;
+  CC.anim = !document.querySelector(".ld-drawer"); state.leadOpen = id; leadsRefresh(true, pos); CC.anim = false;
   requestAnimationFrame(() => { const d = document.querySelector(".ld-drawer"); if(d) d.focus && d.focus(); });
 }
 function CC_close(){
@@ -758,6 +1017,8 @@ function CC_close(){
 
 async function leadCambiarEtapa(id, st){
   const l = leadById(id); if(!l || !LEAD_ESTADOS[st]) return;
+  /* Se anota antes: pasar a ganada aprueba el proyecto y eso redibuja todo STUDIO. */
+  const pos = leadPosicion();
   const patch = { status: st }, sello = LEAD_SELLO[st];
   if(sello && !l[sello]) patch[sello] = new Date().toISOString();
   try{
@@ -769,9 +1030,9 @@ async function leadCambiarEtapa(id, st){
       const pr = leadProyecto(me(), l) || (await leadAProyecto(l), leadProyecto(me(), l));
       if(pr && flowOf(pr.p.st) === "Cotizando"){ await setProjectStatus(pr.i, "Aprobado"); toast("✓ Ganada · el proyecto pasó a «Aprobado»"); }
     }
-    leadsRefresh(true);
+    leadsRefresh(true, pos);
   }
-  catch(err){ toast("No se pudo guardar: " + (err.message || err)); }
+  catch(err){ toast("No se pudo guardar: " + (err.message || err)); leadsRefresh(true, pos); }
 }
 
 /* WhatsApp desde la fila: si la solicitud aún espera respuesta abre el
@@ -884,7 +1145,7 @@ function leadVistaAlDia(){
   if(!["centro", "proyectos"].includes(state.view)) return;
   const f = document.activeElement;
   if(f && f.closest && f.closest("#view") && /^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName)) return;
-  renderView();
+  leadVista();
 }
 
 /* Tarjeta de la ficha del proyecto: marcar de qué campaña vino, o ver y quitar la marca. */
@@ -941,7 +1202,7 @@ async function leadAtribuirProyecto(pid, campana, dia){
   /* Mediodía local: así la fecha no cambia de día según el huso al leerla. */
   const llegada = new Date(dia + "T12:00:00").toISOString();
   const aprobado = projectAprobado(p);
-  CC.busy = "atrib"; renderView();
+  CC.busy = "atrib"; leadVista();
   try{
     if(l){
       const patch = { campaign_name: campana, lead_created_at: llegada };
@@ -961,7 +1222,7 @@ async function leadAtribuirProyecto(pid, campana, dia){
     CC.atrib = null;
     toast("✓ " + (p.client || p.t) + " cuenta como ganado por anuncios" + (+p.budget > 0 ? "" : " (sin valor total aún)"));
   }catch(e){ console.error("ANIMA · atribuir a anuncios", e); toast("No se pudo guardar: " + (e.message || e)); }
-  CC.busy = ""; renderView(); try{ renderNav(); }catch(e){}
+  CC.busy = ""; leadVista(); try{ renderNav(); }catch(e){}
 }
 
 /* Quitar la marca: la solicitud queda (sigue siendo del Taller) pero ya no nombra una campaña. */
@@ -969,7 +1230,7 @@ async function leadQuitarAtribucion(pid){
   const p = leadProyectoPorId(pid), l = p && leadDeProyecto(p); if(!l || l.source !== "manual") return;
   try{ await leadPatch(l.id, { campaign_name: null }); toast("Ya no cuenta como ganado por anuncios"); }
   catch(e){ toast("No se pudo quitar: " + (e.message || e)); }
-  renderView();
+  leadVista();
 }
 
 /* Crea la Unidad de Trabajo de la solicitud (en «Cotizando») y la enlaza. */
@@ -1087,7 +1348,7 @@ async function leadGuardar(id){
 }
 
 async function leadSync(){
-  CC.busy = "sync"; renderView();
+  CC.busy = "sync"; leadVista();
   try{ const r = await leadFn({ action:"sync" }); toast(r.ok ? (r.msg || "Al día") : ("Meta: " + (r.msg || "no respondió"))); }
   catch(e){ toast("No se pudo traer: " + (e.message || e)); }
   CC.busy = ""; await loadLeads();
@@ -1098,7 +1359,7 @@ async function leadConectar(pageId){
   const app_id = pageId ? CC.draft && CC.draft.app_id : ((document.getElementById("leadAppId") || {}).value || "").trim();
   const app_secret = pageId ? CC.draft && CC.draft.app_secret : ((document.getElementById("leadAppSecret") || {}).value || "").trim();
   if(!tok){ toast("Pega el token de acceso."); return; }
-  CC.busy = "connect"; renderView();
+  CC.busy = "connect"; leadVista();
   try{
     const r = await leadFn({ action:"connect", token:tok, app_id, app_secret, page_id:pageId || undefined });
     if(r.elegir){ CC.pick = r.elegir; CC.draft = { token:tok, app_id, app_secret }; }
@@ -1204,16 +1465,23 @@ document.addEventListener("click", e => {
   if(t.closest("[data-leadselvis]")){ leadFilasVisibles().forEach(id => CC.sel.add(id)); leadSelPintar(); return; }
   if(t.closest("[data-leadselnone]")){ CC.sel.clear(); leadSelPintar(); return; }
   if(t.closest("[data-leadseldescartar]")){ leadEtapaVarias([...CC.sel], "descartado"); return; }
-  if(t.closest("[data-leadselstage]") || t.closest("#ldSelBar")) return;
-  const ce = t.closest("[data-leadcampedit]"); if(ce){ CC.campEdit = ce.dataset.leadcampedit; renderView();
+  if(t.closest("[data-leadselstage]") || t.closest("[data-leadseltag]") || t.closest("#ldSelBar")) return;
+  /* Una etiqueta en la fila filtra por ella (y no abre la ficha). */
+  const tf = t.closest("[data-leadtagfiltro]"); if(tf){ CC.etiqueta = CC.etiqueta === tf.dataset.leadtagfiltro ? "" : tf.dataset.leadtagfiltro; CC.ver = 0; CC.sel.clear(); leadVista(); return; }
+  const tq = t.closest("[data-leadtagquitar]"); if(tq){ leadEtiquetarAbierta(tq.dataset.leadtagquitar, true); return; }
+  const tsg = t.closest("[data-leadtagsug]"); if(tsg){ leadEtiquetarAbierta(tsg.dataset.leadtagsug); return; }
+  if(t.closest("[data-leadtagadd]")){ leadEtiquetarAbierta((document.getElementById("ldTagIn") || {}).value); return; }
+  const env = t.closest("[data-leadenvio]"); if(env){ CC_open(env.dataset.leadenvio); return; }
+  if(t.closest("[data-leadagrupar]")){ state.leadAgrupar = !leadAgrupado(); save(); CC.sel.clear(); CC.ver = 0; leadVista(); return; }
+  const ce = t.closest("[data-leadcampedit]"); if(ce){ CC.campEdit = ce.dataset.leadcampedit; leadVista();
     requestAnimationFrame(() => { const i = document.getElementById("ldCampName"); if(i){ i.focus(); i.select(); } }); return; }
-  if(t.closest("[data-leadcampcancel]")){ CC.campEdit = null; renderView(); return; }
+  if(t.closest("[data-leadcampcancel]")){ CC.campEdit = null; leadVista(); return; }
   const co = t.closest("[data-leadcamporig]"); if(co){ leadCampRenombrar(co.dataset.leadcamporig, ""); return; }
-  if(t.closest("[data-leadreload]")){ CC.leads = undefined; renderView(); return; }
+  if(t.closest("[data-leadreload]")){ CC.leads = undefined; leadVista(); return; }
   const lf = t.closest("[data-leadfecha]"); if(lf){ leadElegirFecha(lf.dataset.leadfecha); return; }
   if(t.closest("[data-leadmas]")){ CC.ver = Math.max(CC.ver || 0, LEAD_TRAMO) + LEAD_TRAMO; leadsRefresh(true); return; }
   if(t.closest("[data-leadtodas]")){ CC.ver = Infinity; leadsRefresh(true); return; }
-  const lt = t.closest("[data-leadtab]"); if(lt){ state.leadTab = lt.dataset.leadtab; CC.sel.clear(); CC.ver = 0; renderView(); return; }
+  const lt = t.closest("[data-leadtab]"); if(lt){ state.leadTab = lt.dataset.leadtab; CC.sel.clear(); CC.ver = 0; leadVista(); return; }
   const lwg = t.closest("[data-leadwago]"); if(lwg){ leadWhatsappRapido(lwg.dataset.leadwago); return; }
   const lw = t.closest("[data-leadwa]"); if(lw){ leadConfirmar(lw.dataset.leadwa); return; }
   const le = t.closest("[data-leadedit]"); if(le){
@@ -1223,8 +1491,8 @@ document.addEventListener("click", e => {
     return; }
   const lo = t.closest("[data-leadopen]"); if(lo){ CC_open(lo.dataset.leadopen); return; }
   if(t.closest("[data-leadback]")){ CC_close(); return; }
-  if(t.closest("[data-leadlimpiar]")){ CC.ciudad = CC.origen = CC.fecha = CC.campana = CC.desde = CC.hasta = ""; CC.ver = 0; renderView(); return; }
-  const lc = t.closest("[data-leadcamp]"); if(lc){ CC.campana = CC.campana === lc.dataset.leadcamp ? "" : lc.dataset.leadcamp; CC.ver = 0; renderView(); return; }
+  if(t.closest("[data-leadlimpiar]")){ CC.ciudad = CC.origen = CC.fecha = CC.campana = CC.etiqueta = CC.desde = CC.hasta = ""; CC.ver = 0; leadVista(); return; }
+  const lc = t.closest("[data-leadcamp]"); if(lc){ CC.campana = CC.campana === lc.dataset.leadcamp ? "" : lc.dataset.leadcamp; CC.ver = 0; leadVista(); return; }
   if(t.closest("[data-leadnuevo]")){ state.leadOpen = null; CC.edit = false; CC.nuevo = true; CC.anim = true; leadsRefresh(true); CC.anim = false;
     setTimeout(() => { const i = document.getElementById("ldf_full_name"); if(i) i.focus(); }, 60); return; }
   if(t.closest("[data-leadeditcancel]")){ if(CC.nuevo){ CC_close(); return; } CC.edit = false; leadsRefresh(true); return; }
@@ -1238,8 +1506,8 @@ document.addEventListener("click", e => {
     leadAVinculo(l).then(cid => leadPatch(l.id, { client_id: cid })).then(() => { toast("✓ Guardado en Vínculos"); leadsRefresh(true); })
       .catch(err => toast("No se pudo guardar el vínculo: " + (err.message || err))); return; }
   /* Ficha del proyecto → «Ganado por anuncios» (proyectos que ya existían). */
-  const at = t.closest("[data-leadatrib]"); if(at){ CC.atrib = { pid: at.dataset.leadatrib, camp: "", fecha: "" }; leadAnunciosPedir(); renderView(); return; }
-  if(t.closest("[data-leadatribcancel]")){ CC.atrib = null; renderView(); return; }
+  const at = t.closest("[data-leadatrib]"); if(at){ CC.atrib = { pid: at.dataset.leadatrib, camp: "", fecha: "" }; leadAnunciosPedir(); leadVista(); return; }
+  if(t.closest("[data-leadatribcancel]")){ CC.atrib = null; leadVista(); return; }
   const ats = t.closest("[data-leadatribsave]"); if(ats){ leadAtribuirProyecto(ats.dataset.leadatribsave, (document.getElementById("laCamp") || {}).value, (document.getElementById("laFecha") || {}).value); return; }
   const atq = t.closest("[data-leadatribquitar]"); if(atq){ leadQuitarAtribucion(atq.dataset.leadatribquitar); return; }
   const gv = t.closest("[data-leadgovin]"); if(gv){ state.leadOpen = null; go("clientes"); openDetail("vin", +gv.dataset.leadgovin); return; }
@@ -1248,14 +1516,14 @@ document.addEventListener("click", e => {
   const lg = t.closest("[data-leadgo]"); if(lg){ leadIrA(lg.dataset.leadgo); return; }
   const mm = t.closest(".ld-menu button"); if(mm){ const d = mm.closest("details"); if(d) d.open = false; }
   if(t.closest("[data-leadsync]")){ leadSync(); return; }
-  if(t.closest("[data-leadconnect]")){ CC.connectOpen = !CC.connectOpen; CC.tplOpen = false; CC.pick = null; renderView(); return; }
+  if(t.closest("[data-leadconnect]")){ CC.connectOpen = !CC.connectOpen; CC.tplOpen = false; CC.pick = null; leadVista(); return; }
   if(t.closest("[data-leaddoconnect]")){ leadConectar(); return; }
   const lp = t.closest("[data-leadpage]"); if(lp){ leadConectar(lp.dataset.leadpage); return; }
-  if(t.closest("[data-leadcancel]")){ CC.connectOpen = false; CC.tplOpen = false; CC.pick = null; CC.draft = null; renderView(); return; }
+  if(t.closest("[data-leadcancel]")){ CC.connectOpen = false; CC.tplOpen = false; CC.pick = null; CC.draft = null; leadVista(); return; }
   if(t.closest("[data-leaddisconnect]")){ leadDesconectar(); return; }
   if(t.closest("[data-leadwebhook]")){ leadWebhookInfo(); return; }
-  if(t.closest("[data-leadtpl]")){ CC.tplOpen = !CC.tplOpen; CC.connectOpen = false; renderView(); return; }
-  if(t.closest("[data-leadtplsave]")){ leadTplSet((document.getElementById("leadTplText") || {}).value || ""); CC.tplOpen = false; toast("✓ Mensaje guardado"); renderView(); return; }
+  if(t.closest("[data-leadtpl]")){ CC.tplOpen = !CC.tplOpen; CC.connectOpen = false; leadVista(); return; }
+  if(t.closest("[data-leadtplsave]")){ leadTplSet((document.getElementById("leadTplText") || {}).value || ""); CC.tplOpen = false; toast("✓ Mensaje guardado"); leadVista(); return; }
   if(t.closest("[data-leadtplreset]")){ leadTplSet(""); const ta = document.getElementById("leadTplText"); if(ta) ta.value = LEAD_TPL_DEFAULT; return; }
   if(t.closest("[data-leadcsv]")){ const f = document.getElementById("leadCsv"); if(f) f.click(); return; }
   /* Un clic fuera del menú «⋯» lo cierra. */
@@ -1268,11 +1536,14 @@ document.addEventListener("change", e => {
   const cs = el.closest("[data-leadsel]"); if(cs){ cs.checked ? CC.sel.add(cs.dataset.leadsel) : CC.sel.delete(cs.dataset.leadsel); leadSelPintar(); return; }
   if(el.closest("[data-leadselall]")){ const vis = leadFilasVisibles(); el.checked ? vis.forEach(id => CC.sel.add(id)) : vis.forEach(id => CC.sel.delete(id)); leadSelPintar(); return; }
   const sst = el.closest("[data-leadselstage]"); if(sst){ const v = sst.value; sst.value = ""; if(v) leadEtapaVarias([...CC.sel], v); return; }
-  const fi = el.closest("[data-leadfiltro]"); if(fi){ CC[fi.dataset.leadfiltro] = fi.value; CC.ver = 0; renderView(); return; }
+  const stg = el.closest("[data-leadseltag]"); if(stg){ let v = stg.value; stg.value = "";
+    if(v === "__nueva") v = prompt("Nombre de la etiqueta (por ejemplo: urgente, volver a llamar, empresa)") || "";
+    if(v.trim()) leadEtiquetarSeleccion(v); return; }
+  const fi = el.closest("[data-leadfiltro]"); if(fi){ CC[fi.dataset.leadfiltro] = fi.value; CC.ver = 0; leadVista(); return; }
   const fr = el.closest("[data-leadrango]"); if(fr){ CC[fr.dataset.leadrango] = fr.value;
     if(CC.desde && CC.hasta && CC.desde > CC.hasta){ if(fr.dataset.leadrango === "desde") CC.hasta = CC.desde; else CC.desde = CC.hasta; }
-    CC.ver = 0; renderView(); return; }
-  if(el.closest("[data-leadorden]")){ state.leadOrden = el.value; save(); renderView(); return; }
+    CC.ver = 0; leadVista(); return; }
+  if(el.closest("[data-leadorden]")){ state.leadOrden = el.value; save(); leadVista(); return; }
   const nt = el.closest("[data-leadnotes]"); if(nt){
     leadPatch(nt.dataset.leadnotes, { notes: nt.value.trim() || null }).then(() => toast("✓ Nota guardada")).catch(err => toast("No se pudo guardar la nota: " + (err.message || err)));
     return; }
@@ -1285,7 +1556,9 @@ document.addEventListener("submit", e => {
 document.addEventListener("input", e => { if(e.target && e.target.id === "leadQ"){ CC.q = e.target.value; leadAplicarBusqueda(); } });
 document.addEventListener("keydown", e => {
   if(state.view !== "centro") return;
-  if(e.key === "Escape" && CC.campEdit){ CC.campEdit = null; renderView(); return; }
+  if(e.key === "Enter" && e.target && e.target.id === "ldTagIn"){ e.preventDefault(); leadEtiquetarAbierta(e.target.value); return; }
+  if((e.key === "Enter" || e.key === " ") && e.target && e.target.matches && e.target.matches("[data-leadtagfiltro]")){ e.preventDefault(); e.target.click(); return; }
+  if(e.key === "Escape" && CC.campEdit){ CC.campEdit = null; leadVista(); return; }
   if(e.key === "Escape" && CC.sel.size && !state.leadOpen && !CC.nuevo){ CC.sel.clear(); leadSelPintar(); return; }
   if(e.key === "Escape" && CC.edit && !CC.nuevo){ CC.edit = false; leadsRefresh(true); return; }
   if(e.key === "Escape" && (state.leadOpen || CC.nuevo)){ CC_close(); return; }
