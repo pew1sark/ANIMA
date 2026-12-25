@@ -172,11 +172,20 @@ async function trElegirFotos(destino){
 async function trUbicar(p){
   const q = [p.region || p.ciudad, p.pais].filter(Boolean).join(", ");
   if(!q.trim()) return toast("Escribe primero la ciudad y el país.");
+  /* Dos buscadores abiertos de OpenStreetMap: si uno no responde, se prueba el otro. */
+  const buscar = async () => {
+    try{
+      const r = await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=es&q=" + encodeURIComponent(q));
+      const j = await r.json(); if(j.length) return [Number(j[0].lat), Number(j[0].lon)];
+    }catch(e){}
+    const r2 = await fetch("https://photon.komoot.io/api/?limit=1&q=" + encodeURIComponent(q));
+    const j2 = await r2.json(); const c = j2.features && j2.features[0] && j2.features[0].geometry.coordinates;
+    return c ? [Number(c[1]), Number(c[0])] : null;
+  };
   try{
-    const r = await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=es&q=" + encodeURIComponent(q));
-    const j = await r.json();
-    if(!j.length) return toast("No encontré «" + q + "». Toca el mapa para marcar el lugar.");
-    p.lat = Math.round(Number(j[0].lat) * 1000) / 1000; p.lon = Math.round(Number(j[0].lon) * 1000) / 1000;
+    const ll = await buscar();
+    if(!ll) return toast("No encontré «" + q + "». Toca el mapa para marcar el lugar.");
+    p.lat = Math.round(ll[0] * 1000) / 1000; p.lon = Math.round(ll[1] * 1000) / 1000;
     trCambio(); tpRefrescar();
     if(TR.mapa) TR.mapa.setView([p.lat, p.lon], p.zona ? 6 : 9);
   }catch(e){ toast("No pude buscar el lugar. Toca el mapa para marcarlo."); }
