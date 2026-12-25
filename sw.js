@@ -1,14 +1,21 @@
 /* ANIMA — Service Worker (PWA)
-   Network-first para archivos propios (siempre lo último), con
-   respaldo a caché cuando no hay conexión. No intercepta Supabase ni CDNs. */
-const CACHE = "anima-v101";
+   Las páginas (HTML) van primero a la red, con 3 segundos de paciencia: así
+   una publicación nueva se ve al recargar. Si la red tarda o no hay señal,
+   se abre lo guardado. El resto (JS, CSS, imágenes) se sirve al instante
+   desde la caché y se pone al día por detrás: los archivos que cambian
+   llevan ?v= en la página, así que una versión nueva nunca queda pegada.
+   No intercepta Supabase ni CDNs. */
+const CACHE = "anima-v201";
 const ASSETS = [
   "./", "index.html", "studio.html", "portfolio.html", "legal.html", "manifest.webmanifest",
   "umbral.html", "despertar.html", "home.html", "planes.html",
-  "assets/css/anima.css", "assets/css/studio.css", "assets/css/home.css", "assets/css/umbral.css", "assets/css/world-tree.css", "assets/css/identity.css",
-  "assets/js/seed.js", "assets/js/supabase.js", "assets/js/centro-clientes.js", "assets/js/anuncios.js", "assets/js/marketing-machine.js", "assets/js/tienda.js", "assets/js/tiktok.js", "assets/js/avisos.js", "assets/js/calendario.js", "assets/js/dashboard.js", "assets/js/anima.js", "assets/js/portfolio.js",
-  "assets/js/anima-state.js", "assets/js/rite.js", "assets/js/world-tree.js", "assets/js/icons.js",
-  "assets/img/icon.svg", "assets/img/icon-app.svg", "assets/img/apple-touch-icon.png", "assets/img/icon-192.png", "assets/img/badge-96.png", "assets/img/icon-512.png", "assets/img/lumbre.svg", "assets/img/og-anima.png"
+  "assets/css/anima.css", "assets/css/studio.css?v=v2-1", "assets/css/home.css", "assets/css/umbral.css", "assets/css/identity.css", "assets/css/hoy.css?v=v2-2",
+  "assets/js/seed.js?v=nucleo-v12", "assets/js/supabase.js?v=nucleo-v30", "assets/js/centro-clientes.js?v=nucleo-v40", "assets/js/avisos.js?v=nucleo-v29", "assets/js/portfolio.js",
+  "assets/js/anima-state.js?v=nucleo-v12", "assets/js/rite.js", "assets/js/icons.js?v=nucleo-v26",
+  "assets/js/hoy.js?v=v2-2", "assets/js/anima.js?v=v2-2",
+  "assets/js/anuncios.js?v=v2-1", "assets/js/marketing-machine.js?v=v2-1", "assets/js/tiktok.js?v=v2-1", "assets/js/tienda-propia.js?v=v2-1",
+  "assets/js/tienda-visitas.js?v=v2-1", "assets/js/calendario.js?v=v2-1", "assets/js/dashboard.js?v=v2-1",
+  "assets/img/icon.svg", "assets/img/icon-app.svg", "assets/img/apple-touch-icon.png", "assets/img/icon-192.png", "assets/img/badge-96.png", "assets/img/icon-512.png", "assets/img/og-anima.png"
 ];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
@@ -36,13 +43,23 @@ self.addEventListener("fetch", e => {
      El sitio —la portada, STUDIO, el Árbol— sigue igual: ahí los archivos
      tienen nombre fijo y la caché sí sirve para que funcione sin conexión. */
   if (url.pathname.startsWith("/app/")) return;
-  e.respondWith(
-    fetch(e.request).then(r => {
-      const copy = r.clone();
-      caches.open(CACHE).then(c => c.put(e.request, copy));
-      return r;
-    }).catch(() => caches.match(e.request).then(m => m || caches.match("home.html")))
-  );
+  const esPagina = e.request.mode === "navigate" || url.pathname.endsWith(".html") || url.pathname.endsWith("/");
+  const guardar = r => { if (r && r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); } return r; };
+  if (esPagina) {
+    e.respondWith(new Promise(resolve => {
+      let listo = false;
+      const red = fetch(e.request).then(guardar);
+      const t = setTimeout(() => caches.match(e.request).then(m => { if (m && !listo) { listo = true; resolve(m); } }), 3000);
+      red.then(r => { if (!listo) { listo = true; clearTimeout(t); resolve(r); } })
+         .catch(() => caches.match(e.request).then(m => { if (!listo) { listo = true; clearTimeout(t); resolve(m || caches.match("home.html")); } }));
+    }));
+    return;
+  }
+  e.respondWith(caches.match(e.request).then(m => {
+    const red = fetch(e.request).then(guardar).catch(() => m);
+    if (m) { e.waitUntil(red); return m; }
+    return red;
+  }));
 });
 
 /* ---------- Avisos (Web Push, migración 0138) ----------
