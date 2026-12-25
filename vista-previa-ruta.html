@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vista previa · Ruta del sitio (STUDIO)</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="assets/css/anima.css">
+<link rel="stylesheet" href="assets/css/studio.css">
+<style>
+ body{padding:24px;max-width:1180px;margin:0 auto}
+ .vp-aviso{background:#111;color:#fff;border-radius:14px;padding:12px 16px;font-size:13.5px;margin-bottom:16px}
+ .vp-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#111;color:#fff;padding:10px 16px;border-radius:999px;font-size:13.5px;z-index:9999;opacity:0;transition:.2s}
+ .vp-toast.on{opacity:1}
+</style></head>
+<body>
+<div class="vp-aviso">Vista previa de la pestaña nueva de ANIMA STUDIO → Taller → Tienda web. Aquí puedes probarla, pero nada se publica: «Publicar en el sitio» y las fotos solo se simulan.</div>
+<div class="grid ad tw tp tp2"><div class="card s12 tp2-body">
+ <nav class="tp2-tabs" role="tablist"><button>Resumen</button><button>Suscriptores</button><button>En vivo</button><button>Pedidos</button><button>Productos y stock</button><button>Clientes</button><button class="on" aria-selected="true">Ruta del sitio</button></nav>
+ <div class="tp2-panel" id="view"></div></div></div>
+<div class="vp-toast" id="vpToast"></div>
+<script>
+ const PEW1 = "https://raw.githack.com/pew1sark/PEW1-2.0-WEB/8812eb1cda82ba19e352cc258fb5653371dc0a67/";
+ const state = { view: "tienda" }, TP = { pestana: "ruta" };
+ const esc = s => String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+ function toast(m){ const t = document.getElementById("vpToast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove("on"), 2600); }
+ function tpHace(ms){ const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? "recién" : m < 60 ? "hace " + m + " min" : "hace " + Math.round(m / 60) + " h"; }
+ const Cloud = { enabled: true, client: {}, session: async () => ({ access_token: "demo" }) };
+ function renderView(){ document.getElementById("view").innerHTML = trHTML(); }
+ function tpRefrescar(){ const f = document.activeElement; if(f && f.closest && f.closest("#view") && /^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName)) return; renderView(); }
+ let LL = null;
+ function dshLeaflet(){ if(window.L && L.map) return Promise.resolve(L); if(LL) return LL;
+   LL = new Promise((ok, mal) => { const c = document.createElement("link"); c.rel = "stylesheet"; c.href = PEW1 + "assets/vendor/leaflet/leaflet.css"; document.head.appendChild(c);
+     const s = document.createElement("script"); s.src = PEW1 + "assets/vendor/leaflet/leaflet.js"; s.onload = () => ok(window.L); s.onerror = () => mal(new Error("No se pudo cargar el mapa")); document.head.appendChild(s); });
+   return LL; }
+ const fetchReal = window.fetch.bind(window);
+ window.fetch = async (url, op) => {
+   if(String(url).indexOf("/functions/v1/ruta-admin") > -1){
+     const b = JSON.parse(op.body);
+     const resp = o => new Response(JSON.stringify(o), { headers: { "Content-Type": "application/json" } });
+     if(b.accion === "leer"){ const r = await fetchReal(PEW1 + "data/ruta.json"); return resp({ ok: true, origen: "sitio", ruta: await r.json(), actualizado: null }); }
+     if(b.accion === "guardar"){ await new Promise(r => setTimeout(r, 700)); return resp({ ok: true, actualizado: new Date().toISOString(), paradas: b.ruta.paradas.length }); }
+     return resp({ ok: false, msg: "Solo en la consola real" });
+   }
+   return fetchReal(url, op);
+ };
+</script>
+<script src="assets/js/tienda-ruta.js"></script>
+<script>
+ trSubirFoto = async file => { await new Promise(r => setTimeout(r, 600)); return URL.createObjectURL(file); };
+ try{ localStorage.removeItem(TR_LLAVE); }catch(e){}
+ renderView();
+</script>
+</body></html>
