@@ -58,6 +58,7 @@ jobs:
           node-version: 22
       - name: node --check
         run: |
+          shopt -s nullglob   # assets/js puede quedar sin subcarpetas
           fallo=0
           for f in assets/js/*.js assets/js/*/*.js sw.js; do
             node --check "$f" || fallo=1
