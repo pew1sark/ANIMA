@@ -1167,7 +1167,8 @@ a.nav-item{text-decoration:none;color:inherit}
 .ld-row:focus-visible{outline:2px solid rgba(21,21,26,.4);outline-offset:-2px}
 .ld-row.is-open{background:rgba(208,170,99,.09)}
 .ld-row.is-new{box-shadow:inset 3px 0 0 var(--gold)}
-.ld-row[hidden]{display:none}
+/* Las filas fuera de pantalla no se maquetan hasta acercarse a ellas. */
+.ld-row[data-leadopen]{content-visibility:auto;contain-intrinsic-size:auto 38px}
 .ld-th{cursor:default;padding-top:9px;padding-bottom:9px;background:rgba(0,0,0,.018)}
 .ld-th:hover{background:rgba(0,0,0,.018)}
 .ld-th span{font-family:ui-monospace,"SF Mono",monospace;font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);font-weight:600}
@@ -1290,6 +1291,7 @@ body:has(.ld-drawer){overflow:hidden}
 @container leads (max-width:720px){
   .ld-th{display:none}
   .ld-row{grid-template-columns:1fr auto;grid-template-areas:"name acts" "etapa when" "city city" "idea idea";gap:8px 12px;padding:14px 16px}
+  .ld-row[data-leadopen]{contain-intrinsic-size:auto 136px}
   .ld-name{grid-area:name}.ld-acts{grid-area:acts}.ld-etapa{grid-area:etapa}.ld-when{grid-area:when;text-align:right}
   .ld-city{grid-area:city;white-space:normal}
   .ld-med{display:none}

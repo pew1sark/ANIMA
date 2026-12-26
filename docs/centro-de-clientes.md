@@ -87,6 +87,16 @@ Meta → Centro de clientes potenciales → descargar CSV → «Importar CSV». 
 formato de Meta (UTF-16, tabulaciones, prefijos `l:` / `p:`). Si luego el mismo lead
 llega por la API, no se duplica.
 
+## Rendimiento
+
+- La carga pide la primera página con el total y el resto de a 4 páginas a la vez.
+- Abrir una ficha, cambiar de pestaña, ordenar, buscar y «Ver más» pintan solo su parte
+  (`leadPintarPanel`, `leadPintarLista`, `leadPintarTabs`); lo demás usa `leadVista`, que
+  conserva los desplazamientos.
+- El eco de Realtime de un cambio propio no redibuja, y una ráfaga se junta en un solo redibujo.
+- La búsqueda filtra en memoria y dibuja 200 filas como máximo. «Seleccionar todas» marca las
+  dibujadas: para abarcar más, primero «Ver todas».
+
 ## Límites conocidos
 
 - Los formularios instantáneos de Meta no aceptan archivos: las fotos se piden por
