@@ -136,7 +136,7 @@ function hoyCorrer(redibujar){
     HOY.corridas[r.k] = out ? { ...out, hora: Date.now() } : { res: "Esperando datos…", sug: [], hora: Date.now(), espera: true };
   }
   HOY.ultima = Date.now();
-  if(redibujar && state.view === "hoy") renderView();
+  if(redibujar && state.view === "hoy") renderSuave();
   try{ renderNav(); }catch(e){}
 }
 /* Sugerencias visibles: las activas que no se dejaron para después. */
@@ -231,14 +231,13 @@ function vHoy(a){
 }
 
 /* Revisión periódica: cada 10 minutos y al volver a la pestaña. Redibuja
-   solo si cambió algo y nadie está escribiendo. */
+   solo si cambió algo, en silencio (renderSuave espera a que no estés
+   desplazándote ni escribiendo y te deja donde estabas). */
 function hoyFirma(){ return hoySugerencias().map(s => s.id).join("|") + "#" + Object.values(HOY.corridas).map(c => c.res).join("|"); }
 function hoyLatido(){
   const antes = HOY.firma; hoyCorrer(false); HOY.firma = hoyFirma();
   if(state.view !== "hoy" || antes === HOY.firma) return;
-  const f = document.activeElement;
-  if(f && f.closest && f.closest("#view") && /^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName)) return;
-  renderView();
+  renderSuave();
 }
 function hoyIniciar(){
   if(HOY.timer) return;

@@ -144,6 +144,11 @@ function leadsRefresh(force, pos){
   if(state.view !== "centro") return;
   const f = document.activeElement;
   if(!force && f && f.closest && f.closest("#view") && /^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName)){ CC.pendiente = true; return; }
+  /* En el teléfono, lo que llega solo espera a que el dedo y la inercia se detengan:
+     cambiar la lista bajo el dedo corta el desplazamiento y se siente como una recarga. */
+  if(!force && !pos && typeof gestoEnCurso === "function" && gestoEnCurso()){
+    clearTimeout(leadsRefresh._t); leadsRefresh._t = setTimeout(() => leadsRefresh(), 400); return;
+  }
   const p = pos || leadPosicion();
   renderView();
   if(CC.q) leadAplicarBusqueda();
