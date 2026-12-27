@@ -122,13 +122,12 @@ async function tpCargar(silencioso){
     tpRefrescar();
   }
 }
+/* Lo que llega del sondeo se pinta en silencio: si los datos son los mismos
+   no se toca la pantalla, y si cambian se espera a que no estés
+   desplazándote ni escribiendo, y todo queda en su lugar (ficha incluida). */
 function tpRefrescar(){
   if(state.view !== "tienda") return;
-  const f = document.activeElement;
-  if(f && f.closest && f.closest("#view") && /^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName)) return;
-  const d = document.querySelector(".tw-drawer"), y = d ? d.scrollTop : 0;
-  renderView();
-  const d2 = document.querySelector(".tw-drawer"); if(d2 && y) d2.scrollTop = y;
+  renderSuave();
 }
 /* Mientras la pestaña está abierta, se vuelve a preguntar cada minuto. */
 function tpVigilar(){

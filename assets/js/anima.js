@@ -496,7 +496,7 @@ function screenKey(){ return [state.view, state.projOpen, state.vinOpen, state.a
    segundo. Se cargan después de mostrar la pantalla, en orden y una sola vez;
    si se abre una de esas pantallas antes, se pide la carga en ese momento. */
 const NEGOCIO_JS = ["assets/js/anuncios.js?v=v2-1","assets/js/marketing-machine.js?v=v2-1","assets/js/tiktok.js?v=v2-1",
-  "assets/js/tienda-propia.js?v=v2-1","assets/js/tienda-visitas.js?v=v2-1","assets/js/calendario.js?v=v2-1","assets/js/dashboard.js?v=v2-1"];
+  "assets/js/tienda-propia.js?v=v2-3","assets/js/tienda-visitas.js?v=v2-1","assets/js/calendario.js?v=v2-1","assets/js/dashboard.js?v=v2-3"];
 const NEGOCIO_VIEWS = ["taller","centro","anuncios","marketing","tiktok","tienda","agenda"];
 let _negocio=null;
 function negocioListo(){ return typeof vTaller==="function" && typeof vMiTienda==="function"; }
@@ -506,7 +506,7 @@ function cargarNegocio(){
     let faltan=NEGOCIO_JS.length;
     NEGOCIO_JS.forEach(src=>{ const s=document.createElement("script"); s.src=src; s.async=false;
       s.onload=s.onerror=()=>{ if(--faltan===0) res(); }; document.body.appendChild(s); });
-  }).then(()=>{ if(NEGOCIO_VIEWS.includes(state.view) || state.view==="hoy") renderView(); });
+  }).then(()=>{ if(NEGOCIO_VIEWS.includes(state.view) || state.view==="hoy") renderSuave(); });
   return _negocio;
 }
 function vCargando(){ cargarNegocio(); return `<div class="grid"><div class="card s12 ld-cargando"><span class="ld-spin"></span>Abriendo…</div></div>`; }
@@ -520,7 +520,8 @@ const VIEWS = { hoy:a=>(typeof vHoy==="function"?vHoy(a):vMiAlma(a)), mialma:vMi
   recordatorios:vRecordatorios, santuario:vSantuario,
   sant_almas:vSantAlmas, sant_tareas:vSantTareas, sant_proyectos:vSantProyectos, sant_cal:vSantCalendario, sant_informes:vSantInformes,
   sant_plan:vSantTareas };
-function renderView(){
+function renderView(silencioso){
+  if(silencioso !== true) silencioso = false;          // como manejador de eventos llega un Event
   if(state.viewAs && !isCreator) state.viewAs=null;              // "Ver como" es solo del Creador
   if(VISTAS_RETIRADAS[state.view]) state.view=VISTAS_RETIRADAS[state.view];
   if(!VIEWS[state.view]) state.view="hoy";
@@ -536,12 +537,71 @@ function renderView(){
     console.error("ANIMA · error al dibujar la vista", state.view, err);
     bodyHTML = animaWrap(`<div class="grid"><div class="card s12"><p class="muted">Esta ventana tuvo un tropiezo al cargar. Intenta de nuevo o vuelve a <button class="btn sm" data-view="hoy">Hoy</button>.</p></div></div>`, animate);
   }
-  document.getElementById("view").innerHTML = previewBanner() + moradaTabs(state.view) + bodyHTML;
-  centerActiveTab();
+  const html = previewBanner() + moradaTabs(state.view) + bodyHTML;
+  const el = document.getElementById("view");
+  if(silencioso){
+    if(html === renderView._html) return false;      // nada cambió: no se toca la pantalla
+    const pos = posicionPantalla(el);
+    el.innerHTML = html; renderView._html = html;
+    volverPosicion(el, pos);
+  } else {
+    el.innerHTML = html; renderView._html = html;
+    centerActiveTab();
+  }
   if(state.view==="clientes" && state.vinQuery) filterVinculos();
   if(typeof dshEnPanel==="function" && dshEnPanel()) setTimeout(dshMapaMontar,0);
   if(state.view==="finanzas"){ requestAnimationFrame(updateConvOut); if(isCreator && !state.viewAs && state.flowLiq===undefined) requestAnimationFrame(loadFlowLiq); }
   if(state.view==="consola"){ if(state.creatorClans==null && state.creatorSantuarios==null) requestAnimationFrame(loadCreatorGroups); requestAnimationFrame(loadWorldMonitor); requestAnimationFrame(loadRewardPanel); }
+  return true;
+}
+
+/* ---------- Redibujo silencioso ----------
+   Lo que llega solo (las revisiones del Taller, los sondeos de la tienda, los
+   paneles que terminan de cargar) no debe sentirse como una recarga. En el
+   teléfono, cambiar la pantalla bajo el dedo hace saltar el lugar y corta el
+   desplazamiento. renderSuave espera a que el dedo y la inercia se detengan,
+   a que nadie esté escribiendo, junta varios pedidos en uno, no toca nada si
+   la pantalla quedaría igual y, si cambia, deja todo donde estaba (página,
+   listas, pestañas y fichas con su propio desplazamiento). Lo que hace el
+   Alma con un toque sigue usando renderView: eso sí debe verse al instante. */
+const SUAVE = { t:null, tocando:false, mov:0 };
+try{
+  window.addEventListener("touchstart",()=>{ SUAVE.tocando=true; },{passive:true,capture:true});
+  const fin=()=>{ SUAVE.tocando=false; };
+  window.addEventListener("touchend",fin,{passive:true,capture:true});
+  window.addEventListener("touchcancel",fin,{passive:true,capture:true});
+  window.addEventListener("touchmove",()=>{ SUAVE.mov=Date.now(); },{passive:true,capture:true});
+  window.addEventListener("scroll",()=>{ SUAVE.mov=Date.now(); },{passive:true,capture:true});   // capture: también listas internas
+}catch(e){}
+function gestoEnCurso(){ return SUAVE.tocando || Date.now()-SUAVE.mov < 600; }
+function escribiendoEnVista(){
+  const f=document.activeElement;
+  return !!(f && f.closest && f.closest("#view") && (/^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName) || f.isContentEditable));
+}
+function renderSuave(){
+  if(SUAVE.t) return;                                  // ya hay uno en camino: se juntan
+  const intentar=()=>{
+    if(!document.hidden && (gestoEnCurso() || escribiendoEnVista())){ SUAVE.t=setTimeout(intentar, 350); return; }
+    SUAVE.t=null; renderView(true);
+  };
+  SUAVE.t=setTimeout(intentar, 30);
+}
+/* Dónde está cada cosa que se desplaza dentro de la vista, por su lugar en el
+   árbol: tras un redibujo con los mismos datos casi idénticos, el elemento
+   en esa posición es el mismo panel. */
+function posicionPantalla(el){
+  const out={ y:window.scrollY||0, x:window.scrollX||0, inner:[] };
+  try{ const all=el.getElementsByTagName("*");
+    for(let i=0;i<all.length;i++){ const n=all[i]; if(n.scrollTop||n.scrollLeft) out.inner.push([i, n.className||"", n.scrollTop, n.scrollLeft]); } }catch(e){}
+  return out;
+}
+function volverPosicion(el, pos){
+  const aplicar=()=>{
+    try{ const all=el.getElementsByTagName("*");
+      pos.inner.forEach(([i,c,t,l])=>{ const n=all[i]; if(n && (n.className||"")===c){ n.scrollTop=t; n.scrollLeft=l; } }); }catch(e){}
+    if(Math.abs((window.scrollY||0)-pos.y)>1) scrollTopNow(pos.y);
+  };
+  aplicar(); requestAnimationFrame(aplicar);           // de nuevo cuando ya se midió el alto nuevo
 }
 /* --- Mi Alma --- */
 function vMiAlma(a){
@@ -4416,22 +4476,56 @@ function applyHashView(){
 }
 
 
-/* ---------- Tirar para refrescar (móvil) ---------- */
+/* ---------- Tirar para refrescar (móvil) ----------
+   Recargar la página entera solo cuando el gesto lo pide de verdad. Antes
+   bastaba con arrastrar 70 px hacia abajo con la página arriba, y eso pasaba
+   sin querer: al subir con un golpe de dedo hasta el inicio, al bajar dentro
+   de una ficha o del menú lateral (la página detrás sigue arriba), al mover
+   el mapa o al deslizar de lado con el dedo un poco torcido. Ahora tiene que
+   empezar con la página quieta arriba, fuera de cualquier ventana o zona que
+   se desplace sola, ir derecho hacia abajo, recorrer más y durar lo que dura
+   un tirón a propósito (no un golpe rápido). */
 function setupPullToRefresh(){
   if(document.querySelector(".ptr")) return;
   const ind=document.createElement("div"); ind.className="ptr";
   ind.innerHTML='<div style="display:grid;place-items:center"><span class="ring"></span><span class="lbl">Tira para actualizar</span></div>';
   document.body.appendChild(ind); const lbl=ind.querySelector(".lbl");
-  let startY=0,pulling=false,dist=0; const TRIG=70;
-  const view=()=>document.getElementById("view");
-  const atTop=()=>{ const v=view(); return (window.scrollY||0)<=0 && (!v||v.scrollTop<=0); };
-  window.addEventListener("touchstart",e=>{ if(!atTop()){pulling=false;return;} startY=e.touches[0].clientY; pulling=true; dist=0; },{passive:true});
-  window.addEventListener("touchmove",e=>{ if(!pulling) return; dist=e.touches[0].clientY-startY;
-    if(dist<=0){ ind.style.height="0px"; return; } const h=Math.min(90,dist*0.5); ind.style.height=h+"px";
-    if(lbl) lbl.textContent=h>=TRIG*0.5?"Suelta para actualizar":"Tira para actualizar"; },{passive:true});
-  window.addEventListener("touchend",()=>{ if(!pulling) return; pulling=false;
-    if(ind.offsetHeight>=TRIG*0.5){ ind.classList.add("spin"); ind.style.height="52px"; if(lbl) lbl.textContent="Actualizando…";
-      guardarPantalla(); setTimeout(()=>location.reload(),450); } else { ind.style.height="0px"; } });
+  const TRIG=130, LENTO=280, QUIETO=300;      // px de dedo, ms de gesto, ms de página quieta
+  let x0=0,y0=0,t0=0,pulling=false,listo=false,ultimoScroll=0;
+  window.addEventListener("scroll",()=>{ ultimoScroll=Date.now(); },{passive:true});
+  const arriba=()=>(window.scrollY||0)<=0 && ((document.scrollingElement||document.documentElement).scrollTop||0)<=0;
+  const ventanaAbierta=()=>document.querySelector('[id$="Modal"].open, #drawer.open, #side.open, #tour.open, .alma-pop.open, .whisper-pop.open, .auth-modal.open, .ld-drawer, .tw-drawer')!=null;
+  const zonaPropia=el=>{
+    for(let n=el; n && n!==document.body && n!==document.documentElement; n=n.parentElement){
+      if(n.matches && n.matches('input,textarea,select,[contenteditable="true"],[data-noptr],.leaflet-container,canvas,iframe,video')) return true;
+      if(n.scrollHeight>n.clientHeight+2){ const oy=getComputedStyle(n).overflowY; if(oy==="auto"||oy==="scroll") return true; }
+    }
+    return false;
+  };
+  const soltar=()=>{ pulling=false; listo=false; ind.style.height="0px"; if(lbl) lbl.textContent="Tira para actualizar"; };
+  window.addEventListener("touchstart",e=>{
+    pulling=false; listo=false;
+    if(e.touches.length!==1 || !arriba() || Date.now()-ultimoScroll<QUIETO || ventanaAbierta() || zonaPropia(e.target)) return;
+    x0=e.touches[0].clientX; y0=e.touches[0].clientY; t0=Date.now(); pulling=true;
+  },{passive:true});
+  window.addEventListener("touchmove",e=>{
+    if(!pulling) return;
+    if(e.touches.length!==1 || !arriba()){ soltar(); return; }
+    const dx=e.touches[0].clientX-x0, dy=e.touches[0].clientY-y0;
+    if(Math.abs(dx)>24 && Math.abs(dx)>dy*0.6){ soltar(); return; }   // de lado: es otro gesto
+    if(dy<=0){ ind.style.height="0px"; listo=false; return; }
+    const h=Math.min(90,dy*0.5); ind.style.height=h+"px";
+    listo = dy>=TRIG && Date.now()-t0>=LENTO;
+    if(lbl) lbl.textContent=listo?"Suelta para actualizar":"Tira para actualizar";
+  },{passive:true});
+  const fin=()=>{
+    if(!pulling) return; const ok=listo; pulling=false; listo=false;
+    if(ok && !ventanaAbierta()){ ind.classList.add("spin"); ind.style.height="52px"; if(lbl) lbl.textContent="Actualizando…";
+      guardarPantalla(); setTimeout(()=>location.reload(),450); }
+    else soltar();
+  };
+  window.addEventListener("touchend",fin,{passive:true});
+  window.addEventListener("touchcancel",soltar,{passive:true});
 }
 
 /* ---------- Deslizar para navegar entre moradas (móvil) ----------

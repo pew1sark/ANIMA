@@ -153,7 +153,7 @@ function dshLeadsListos(){
   if(typeof CC === "undefined" || !Cloud.enabled || !me().live) return false;
   if(CC.leads === undefined && !CC.loading && !dshLeadsListos._pedido){
     dshLeadsListos._pedido = true;
-    setTimeout(() => { Promise.resolve(loadLeads()).then(() => { if(dshEnPanel()) renderView(); }).catch(() => {}); }, 0);
+    setTimeout(() => { Promise.resolve(loadLeads()).then(() => { if(dshEnPanel()) renderSuave(); }).catch(() => {}); }, 0);
   }
   return Array.isArray(CC.leads);
 }
@@ -715,9 +715,7 @@ function dshRedibujar(){
   clearTimeout(dshRedibujar._t);
   dshRedibujar._t = setTimeout(() => {
     if(!dshEnPanel()) return;
-    const f = document.activeElement;
-    if(f && f.closest && f.closest("#view") && /^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName)) return;
-    renderView();
+    renderSuave();
   }, 180);
 }
 /* Con tramo, el del Taller; sin tramo, los últimos 30 días (contra los 30 anteriores). */
