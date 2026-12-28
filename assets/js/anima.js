@@ -273,7 +273,9 @@ MORADAS.forEach(m=>m.grupos.forEach(g=>{ g.morada=m.key; GRUPOS[g.key]=g; (g.kid
 SANT_VIEWS.forEach(v=>{ VIEW_SECTION[v]="santuario"; VIEW_MORADA[v]="santuario"; });
 /* El Centro de clientes lleva el contador de solicitudes nuevas (centro-clientes.js). */
 function navBadge(v){ if(v==="centro" && typeof leadsBadge==="function") return leadsBadge(); if(v==="hoy" && typeof hoyBadge==="function") return hoyBadge(); return ""; }
-function navItem(n, sub){ return `<div class="nav-item ${sub?'sub':''} ${state.view===n.v?'active':''}" data-view="${n.v}"><span class="ico">${ANIMA_ICON(n.ic, n.ico)}</span>${n.t}${navBadge(n.v)}</div>`; }
+/* data-sec: el pigmento del submenú (firma.css). Consola y Personalizar llevan el del Creador. */
+function navSec(v){ return VIEW_SECTION[v] || ((v==="consola"||v==="config")?"creador":""); }
+function navItem(n, sub){ return `<div class="nav-item ${sub?'sub':''} ${state.view===n.v?'active':''}" data-view="${n.v}" data-sec="${navSec(n.v)}"><span class="ico">${ANIMA_ICON(n.ic, n.ico)}</span>${n.t}${navBadge(n.v)}</div>`; }
 /* ¿A qué submenú (sección) y a qué morada pertenece una vista? */
 function sectionOfView(v){ return VIEW_SECTION[v] || null; }
 function moradaOfView(v){ return VIEW_MORADA[v] || null; }
@@ -298,8 +300,8 @@ function navMorada(m){
   const grupos=m.grupos.map(g=>({ g, kids:moradaKids(g.key) })).filter(x=>x.kids.length);
   if(!grupos.length) return "";
   const activa=moradaOfView(state.view)===m.key, open=reinoOpen(m.key)||activa;
-  const dentro=grupos.map(({g,kids})=>(grupos.length>1?`<div class="nav-sublabel"><span>${ANIMA_ICON(g.ic,g.ico)}</span>${esc(g.t)}${sectionBadge(g.key)&&!open?sectionBadge(g.key):""}</div>`:"")+kids.map(c=>navItem(c,true)).join("")).join("");
-  return `<div class="nav-group ${open?'open':''} ${activa?'has-active':''}" data-reino="${m.key}" role="button" tabindex="0" aria-expanded="${open}">
+  const dentro=grupos.map(({g,kids})=>(grupos.length>1?`<div class="nav-sublabel" data-sec="${g.key}"><span>${ANIMA_ICON(g.ic,g.ico)}</span>${esc(g.t)}${sectionBadge(g.key)&&!open?sectionBadge(g.key):""}</div>`:"")+kids.map(c=>navItem(c,true)).join("")).join("");
+  return `<div class="nav-group ${open?'open':''} ${activa?'has-active':''}" data-reino="${m.key}" data-sec="${grupos.length>1?m.key:grupos[0].g.key}" role="button" tabindex="0" aria-expanded="${open}">
       <span class="ico">${ANIMA_ICON(m.ic, m.ico)}</span><span class="rt">${m.t}</span><span class="caret">⌄</span></div>`
     + `<div class="nav-sub ${open?'open':''}"><div class="nav-sub-inner">${dentro}</div></div>`;
 }
@@ -324,7 +326,7 @@ function renderBottomNav(){
   const bn=document.getElementById("botnav"); if(!bn) return;
   const cur=sectionOfView(state.view);
   bn.innerHTML=BOTNAV.map(k=>{ const m=navMeta(k);
-    return `<button type="button" class="botnav-item ${cur===k?'on':''}" data-view="${sectionDefault(k)}"><span class="bi">${ANIMA_ICON(m.ic,m.ico)}</span><span class="bl">${esc(m.t)}</span>${sectionBadge(k)?'<span class="pronto-dot" aria-hidden="true"></span>':''}</button>`;
+    return `<button type="button" class="botnav-item ${cur===k?'on':''}" data-view="${sectionDefault(k)}" data-sec="${k}"><span class="bi">${ANIMA_ICON(m.ic,m.ico)}</span><span class="bl">${esc(m.t)}</span>${sectionBadge(k)?'<span class="pronto-dot" aria-hidden="true"></span>':''}</button>`;
   }).join("");
 }
 /* Aviso sereno (no intrusivo) — mensajes del mundo, nunca "+XP". */
@@ -475,12 +477,41 @@ function moradaTabs(view){
   /* Una sola fila de pestañas para escritorio y móvil. En el teléfono se
      desliza con el dedo y se ven todas a la vez: antes había un paso a paso
      ‹ 1/10 › que obligaba a tocar nueve veces para llegar a la última. */
-  return `<nav class="morada-tabs" aria-label="${esc(label)}"><span class="morada-tabs-label">${esc(label)}</span><div class="morada-tabs-row">`+
+  return `<nav class="morada-tabs" aria-label="${esc(label)}" data-sec="${sec}"><span class="morada-tabs-label">${esc(label)}</span><div class="morada-tabs-row">`+
     kids.map(c=>`<button type="button" class="morada-tab ${state.view===c.v?'on':''}" data-view="${c.v}"${state.view===c.v?' aria-current="page"':''}><span class="mt-ico">${ANIMA_ICON(c.ic,c.ico||"◆")}</span>${esc(c.t)}${navBadge(c.v)}</button>`).join("")+
-    `</div></nav>`;
+    `<span class="mt-trazo" aria-hidden="true"></span></div></nav>`;
 }
 /* Deja la pestaña activa a la vista, centrada en su fila. Se mueve la fila y no
    la página: scrollIntoView también desplazaba la ventana hacia arriba. */
+/* El trazo: una sola marca de pigmento bajo la pestaña elegida (en el teléfono,
+   la ficha de tinta). Recuerda dónde estaba: al cambiar de pestaña dentro del
+   mismo submenú se ve viajar hasta la nueva en vez de aparecer. En un redibujo
+   silencioso se queda quieta en su lugar. */
+function colocarTrazo(animar){
+  const nav=document.querySelector("#view .morada-tabs"), row=nav&&nav.querySelector(".morada-tabs-row"),
+        tr=row&&row.querySelector(".mt-trazo"), on=row&&row.querySelector(".morada-tab.on");
+  if(!tr||!on){ colocarTrazo._ant=null; return; }
+  const sec=nav.getAttribute("data-sec"), ant=colocarTrazo._ant;
+  const fin={sec, l:on.offsetLeft, w:on.offsetWidth, t:on.offsetTop, h:on.offsetHeight};
+  const pon=p=>{ tr.style.setProperty("--tl",p.l+"px"); tr.style.setProperty("--tw",p.w+"px"); tr.style.setProperty("--tt",p.t+"px"); tr.style.setProperty("--th",p.h+"px"); };
+  row.classList.add("con-trazo");
+  if(animar && ant && ant.sec===sec && (ant.l!==fin.l || ant.w!==fin.w)){
+    pon(ant); void tr.offsetWidth; tr.classList.add("va"); pon(fin);
+  } else {
+    pon(fin); if(animar) tr.classList.add("brota");
+  }
+  colocarTrazo._ant=fin;
+}
+try{
+  let rz=null;
+  window.addEventListener("resize",()=>{ clearTimeout(rz); rz=setTimeout(()=>{ colocarTrazo._ant=null; colocarTrazo(false); },120); },{passive:true});
+  if(document.fonts && document.fonts.ready) document.fonts.ready.then(()=>colocarTrazo(false));
+}catch(e){}
+/* El pigmento del lugar donde estás tiñe la app entera (fondo, barra superior). */
+function marcarPigmento(){
+  const s=navSec(state.view)||"pulso";
+  if(document.documentElement.getAttribute("data-sec")!==s) document.documentElement.setAttribute("data-sec", s);
+}
 function centerActiveTab(){
   const row=document.querySelector(".morada-tabs-row"), on=row&&row.querySelector(".morada-tab.on");
   if(!row||!on||row.scrollWidth<=row.clientWidth) return;
@@ -544,9 +575,12 @@ function renderView(silencioso){
     const pos = posicionPantalla(el);
     el.innerHTML = html; renderView._html = html;
     volverPosicion(el, pos);
+    colocarTrazo(false);
   } else {
+    marcarPigmento();
     el.innerHTML = html; renderView._html = html;
     centerActiveTab();
+    colocarTrazo(true);
   }
   if(state.view==="clientes" && state.vinQuery) filterVinculos();
   if(typeof dshEnPanel==="function" && dshEnPanel()) setTimeout(dshMapaMontar,0);

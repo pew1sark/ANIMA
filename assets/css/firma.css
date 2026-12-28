@@ -1,0 +1,351 @@
+/* ===========================================================
+   ANIMA STUDIO · Firma visual 2027
+   -----------------------------------------------------------
+   El sello propio de STUDIO: muro, tinta, oro y pigmento.
+   - Muro: el fondo es un muro encalado con grano, no un gris de sistema.
+   - Tinta: el negro es cálido (#16130e) y marca lo que está activo.
+   - Oro: la marca, igual que siempre.
+   - Pigmento: cada submenú tiene su color. El Taller guarda cuatro
+     (Pulso ámbar, Vínculos bermellón, Obra pátina, Difusión ultramar);
+     Mi Alma, Clan y Santuario tienen el suyo. El color te dice dónde estás.
+   - Pixel: los marcadores son cuadrados, como los íconos de 9×9.
+   Firma única del estado activo en toda la app: tinta + un trazo de pigmento.
+
+   Este archivo va después de studio.css y hoy.css y solo cambia cómo se ve:
+   no cambia estructura, nombres ni funciones. Docs: docs/firma-visual-2027.md
+   =========================================================== */
+
+:root{
+  /* Materia */
+  --muro:#f3f0e9;
+  --muro-2:#e9e4d8;
+  --papel:#fffdf8;
+  --tinta:#16130e;
+  --tinta-2:#2a251d;
+  --grafito:#6b6458;
+  --niebla:#a39b8c;
+  --linea:rgba(46,36,20,.10);
+  --linea-2:rgba(46,36,20,.18);
+
+  /* Oro de la marca */
+  --oro:#cfa457;
+  --oro-hondo:#7a571c;
+  --oro-vivo:linear-gradient(135deg,#efd496 0%,#cfa457 46%,#a7772b 100%);
+
+  /* Pigmentos por submenú */
+  --p-taller:#c08a2a;
+  --p-pulso:#cf861c;
+  --p-vinculos:#c4493a;
+  --p-obra:#2c7a63;
+  --p-difusion:#3a5bc0;
+  --p-alma:#7a4cc2;
+  --p-clan:#b5417a;
+  --p-santuario:#45698c;
+  --p-creador:#9a7430;
+  --pig:var(--p-pulso);
+
+  /* Escalas */
+  --r-xs:6px; --r-sm:10px; --r-md:14px; --r-lg:22px;
+  --ease:cubic-bezier(.22,.61,.36,1);
+  --ease-panel:cubic-bezier(.4,0,.2,1);
+  --mono:ui-monospace,"SF Mono","JetBrains Mono","DejaVu Sans Mono",monospace;
+  --sombra-1:0 1px 0 rgba(255,255,255,.85) inset,0 1px 2px rgba(46,34,14,.05),0 12px 32px -14px rgba(46,34,14,.22);
+  --sombra-2:0 1px 0 rgba(255,255,255,.9) inset,0 2px 6px rgba(46,34,14,.06),0 26px 60px -24px rgba(46,34,14,.32);
+
+  /* Los tokens de siempre, ahora con la materia nueva */
+  --bg:var(--muro);
+  --card:rgba(255,253,248,.84);
+  --card-solid:var(--papel);
+  --text:var(--tinta);
+  --ink:var(--tinta);
+  --muted:var(--grafito);
+  --faint:var(--niebla);
+  --soft:var(--muro-2);
+  --gold:var(--oro);
+  --gold-deep:var(--oro-hondo);
+  --line:var(--linea);
+  --line-strong:var(--linea-2);
+  --shadow:var(--sombra-2);
+  --shadow-soft:var(--sombra-1);
+  --radius:var(--r-lg);
+  --radius-sm:var(--r-md);
+}
+
+/* Cada submenú presta su pigmento a quien lo nombra (menú, pestañas, barra) */
+[data-sec="taller"]{--pig:var(--p-taller)}
+[data-sec="pulso"]{--pig:var(--p-pulso)}
+[data-sec="vinculos"]{--pig:var(--p-vinculos)}
+[data-sec="obra"]{--pig:var(--p-obra)}
+[data-sec="difusion"]{--pig:var(--p-difusion)}
+[data-sec="alma"]{--pig:var(--p-alma)}
+[data-sec="clan"]{--pig:var(--p-clan)}
+[data-sec="santuario"]{--pig:var(--p-santuario)}
+[data-sec="creador"]{--pig:var(--p-creador)}
+[data-sec]{--pig-10:color-mix(in srgb,var(--pig) 10%,transparent);--pig-18:color-mix(in srgb,var(--pig) 18%,transparent);
+  --pig-32:color-mix(in srgb,var(--pig) 32%,transparent);--pig-hondo:color-mix(in srgb,var(--pig) 72%,#16130e)}
+:root{--pig-10:color-mix(in srgb,var(--pig) 10%,transparent);--pig-18:color-mix(in srgb,var(--pig) 18%,transparent);
+  --pig-32:color-mix(in srgb,var(--pig) 32%,transparent);--pig-hondo:color-mix(in srgb,var(--pig) 72%,#16130e)}
+
+/* ---------- Muro ---------- */
+body{
+  color:var(--tinta);
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .18 0 0 0 0 .14 0 0 0 0 .08 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23g)'/%3E%3C/svg%3E"),
+    radial-gradient(1100px 520px at 108% -8%,var(--pig-10),transparent 60%),
+    radial-gradient(900px 600px at -10% 0%,rgba(233,228,216,.95),transparent 55%),
+    radial-gradient(700px 500px at 60% 110%,rgba(255,253,248,.9),transparent 60%),
+    var(--muro);
+  background-attachment:scroll,fixed,fixed,fixed,fixed;
+  font-feature-settings:"ss01","cv11";
+}
+::selection{background:var(--pig-32);color:var(--tinta)}
+:focus-visible{outline:2px solid var(--pig);outline-offset:2px}
+
+/* ---------- Marca ---------- */
+.side .brand{gap:11px;padding:4px 8px 16px;font-size:15px;font-weight:850;letter-spacing:.22em;color:var(--tinta)}
+.side .brand::after{content:"Studio";margin-left:-4px;padding:3px 6px 2px;border-radius:var(--r-xs);
+  font:600 9px/1 var(--mono);letter-spacing:.2em;text-transform:uppercase;color:var(--oro-hondo);
+  background:rgba(207,164,87,.14);box-shadow:inset 0 0 0 1px rgba(207,164,87,.32)}
+.side .brand .mark,.topbar .home-logo{position:relative;overflow:hidden;background:var(--tinta);border-color:var(--tinta);
+  box-shadow:0 1px 0 rgba(255,255,255,.12) inset,0 6px 16px -6px rgba(22,19,14,.6)}
+.side .brand .mark{border-radius:10px}
+.side .brand .mark path,.topbar .home-logo path{stroke:var(--oro)}
+.side .brand .mark::after{content:"";position:absolute;inset:-40% -60%;
+  background:linear-gradient(105deg,transparent 42%,rgba(255,236,190,.45) 50%,transparent 58%);
+  transform:translateX(-70%);animation:firmaBrillo 9s var(--ease) infinite}
+@keyframes firmaBrillo{0%,78%{transform:translateX(-70%)}92%,100%{transform:translateX(70%)}}
+
+/* ---------- Barra lateral ---------- */
+.side{background:linear-gradient(180deg,rgba(255,253,248,.82),rgba(243,240,233,.72));border-right:1px solid var(--linea);
+  scrollbar-width:thin;scrollbar-color:var(--linea-2) transparent;gap:4px}
+.side::-webkit-scrollbar{width:6px}
+.side::-webkit-scrollbar-thumb{background:var(--linea-2);border-radius:6px}
+.side .who{background:var(--papel);border:1px solid var(--linea);border-radius:var(--r-md);box-shadow:var(--sombra-1);margin-bottom:10px}
+.side .who:hover{box-shadow:var(--sombra-2);border-color:var(--linea-2)}
+.who .meta small{font-family:var(--mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--niebla)}
+
+/* Buscador */
+.nav-search{border-radius:var(--r-sm);background:var(--papel);border-color:var(--linea);box-shadow:inset 0 1px 2px rgba(46,34,14,.05);
+  margin:4px 0 8px;color:var(--niebla);transition:border-color .18s var(--ease),color .18s var(--ease)}
+.nav-search:hover{border-color:var(--linea-2);color:var(--tinta)}
+.nav-search kbd{font-family:var(--mono);font-weight:600;font-size:9.5px;letter-spacing:.06em;background:var(--muro);border-color:var(--linea);
+  box-shadow:0 1px 0 var(--linea-2);color:var(--grafito)}
+
+/* Moradas: encabezado con su loseta de pigmento */
+.side .nav-group{gap:10px;margin-top:8px;padding:7px 8px;border-radius:var(--r-sm);font-size:13px;font-weight:800;letter-spacing:.01em;color:var(--tinta-2)}
+.side .nav-group:hover{background:rgba(255,253,248,.85)}
+.side .nav-group .ico{display:grid;place-items:center;width:28px;height:28px;flex:0 0 28px;border-radius:8px;
+  color:var(--pig);background:var(--pig-10);box-shadow:inset 0 0 0 1px var(--pig-18);transition:background .25s var(--ease),color .25s var(--ease)}
+.side .nav-group .ico svg{width:15px;height:15px}
+.side .nav-group.has-active .ico{background:var(--pig);color:#fff;box-shadow:0 6px 14px -6px var(--pig)}
+.side .nav-group.has-active .rt{color:var(--tinta)}
+.side .nav-group .caret{display:grid;place-items:center;width:20px;height:20px;border-radius:6px;font-size:11px;color:var(--niebla);
+  transition:transform .26s var(--ease),background .2s}
+.side .nav-group:hover .caret{background:var(--muro-2)}
+
+/* El hilo: cada submenú cuelga de una línea con nodos cuadrados (pixel).
+   Cada tramo toma el pigmento de su submenú, así el hilo cambia de color. */
+.side .nav-sub-inner{gap:2px;padding:2px 0 6px}
+.side .nav-sublabel,.side .nav-item.sub{position:relative;margin-left:24px}
+.side .nav-sublabel::after,.side .nav-item.sub::after{content:"";position:absolute;left:-12px;top:-2px;bottom:-2px;width:1.5px;
+  background:var(--pig-32);border-radius:1px}
+.side .nav-sub-inner > :first-child::after{top:2px}
+.side .nav-sub-inner > :last-child::after{bottom:50%}
+.side .nav-sublabel{margin-top:10px;margin-bottom:2px;padding:4px 0 4px 2px;gap:7px;
+  font:700 9.5px/1 var(--mono);letter-spacing:.2em;text-transform:uppercase;color:var(--pig-hondo)}
+.side .nav-sublabel > span:first-child{display:none}
+.side .nav-sublabel::before{content:"";position:absolute;left:-16px;top:50%;width:9px;height:9px;margin-top:-4.5px;z-index:1;
+  background:var(--pig);transform:rotate(45deg);border-radius:1.5px;box-shadow:0 0 0 3px var(--muro)}
+.side .nav-sub-inner > .nav-sublabel:first-child{margin-top:4px}
+
+.side .nav-item{border-radius:var(--r-sm);font-weight:600;color:var(--tinta-2);transition:background .18s var(--ease),color .18s var(--ease),box-shadow .18s var(--ease)}
+.side .nav-item:hover{background:rgba(255,253,248,.9);box-shadow:inset 0 0 0 1px var(--linea)}
+.side .nav-item .ico{color:var(--grafito);transition:color .18s var(--ease)}
+.side .nav-item:hover .ico{color:var(--pig)}
+.side .nav-item.active{background:var(--tinta);color:var(--papel);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08),inset 3px 0 0 var(--pig),0 10px 22px -12px rgba(22,19,14,.7)}
+.side .nav-item.active .ico{color:var(--pig);filter:saturate(1.2) brightness(1.25)}
+.side .nav-item.sub{padding:7px 10px 7px 11px;border-left:0;border-radius:var(--r-sm);font-size:13px}
+.side .nav-item.sub.active{border-left:0}
+.side .nav-item.sub::before{content:"";position:absolute;left:-15px;top:50%;width:7px;height:7px;margin-top:-3.5px;z-index:1;
+  transform:none;background:var(--papel);border-radius:1.5px;box-shadow:0 0 0 1.5px var(--pig-32),0 0 0 4px var(--muro);transition:background .2s,box-shadow .2s}
+.side .nav-item.active:not(.sub)::before{display:none}
+.side .nav-item.sub:hover::before{background:var(--pig-32)}
+.side .nav-item.sub.active::before{background:var(--pig);box-shadow:0 0 0 1.5px var(--pig),0 0 0 4px var(--muro);animation:firmaLatido 2.8s var(--ease) infinite}
+.side .nav-item.sub.active::after{background:linear-gradient(180deg,var(--pig-32),var(--pig),var(--pig-32))}
+@keyframes firmaLatido{0%,100%{box-shadow:0 0 0 1.5px var(--pig),0 0 0 4px var(--muro),0 0 0 4px var(--pig-32)}
+  50%{box-shadow:0 0 0 1.5px var(--pig),0 0 0 4px var(--muro),0 0 0 8px transparent}}
+.side .nav-label{display:flex;align-items:center;gap:8px;margin-top:10px;padding:12px 10px 4px;
+  font:700 9.5px/1 var(--mono);letter-spacing:.22em;color:var(--oro-hondo)}
+.side .nav-label::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,rgba(207,164,87,.45),transparent)}
+.side .btn.gold.sm{justify-content:center}
+
+/* Contadores: cuadrados con el pigmento del submenú, cifras tabulares */
+.nav-badge{border-radius:var(--r-xs);background:var(--pig,var(--oro));color:#fff;font-family:var(--mono);font-weight:700;font-size:10px;
+  font-variant-numeric:tabular-nums;box-shadow:0 3px 8px -3px var(--pig,var(--oro))}
+.nav-item.active .nav-badge{background:var(--papel);color:var(--tinta);box-shadow:none}
+.nav-item .hoy-badge{background:var(--p-vinculos);border-radius:var(--r-xs)}
+
+/* ---------- Barra superior ---------- */
+.topbar{background:rgba(243,240,233,.8);border-bottom:1px solid var(--linea);padding-top:14px;padding-bottom:14px}
+.topbar::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;pointer-events:none;
+  background:linear-gradient(90deg,transparent 0%,var(--pig) 18%,var(--oro) 50%,var(--pig) 82%,transparent 100%);background-size:220% 100%;
+  opacity:.55;animation:firmaFlujo 14s linear infinite}
+@keyframes firmaFlujo{from{background-position:0 0}to{background-position:-220% 0}}
+.topbar h1{font-weight:850;letter-spacing:-.045em;color:var(--tinta)}
+.topbar .sub{color:var(--grafito)}
+.topbar-ico{border-radius:var(--r-sm);background:var(--papel);border-color:var(--linea);box-shadow:var(--sombra-1);transition:border-color .18s,color .18s,transform .18s var(--ease)}
+.topbar-ico:hover{border-color:var(--pig);color:var(--tinta);transform:translateY(-1px)}
+.topbar-ico.on{background:var(--pig-10);border-color:var(--pig-32);color:var(--pig-hondo)}
+
+/* ---------- Pestañas del submenú (escritorio) ----------
+   Rótulo con su rombo de pigmento y un solo trazo que viaja de pestaña
+   en pestaña (lo coloca anima.js). Sin trazo, queda el subrayado de antes. */
+.morada-tabs{gap:22px;border-bottom:1px solid var(--linea);margin-bottom:24px}
+.morada-tabs-label{display:inline-flex;align-items:center;gap:9px;padding-bottom:12px;
+  font-family:var(--mono) !important;font-weight:700;font-size:9.5px;letter-spacing:.22em !important;text-transform:uppercase !important;color:var(--pig-hondo)}
+.morada-tabs-label::before{content:"";width:8px;height:8px;background:var(--pig);transform:rotate(45deg);border-radius:1.5px;flex:none;
+  box-shadow:0 0 0 3px var(--pig-18)}
+.morada-tab{color:var(--grafito);font-weight:600;transition:color .2s var(--ease)}
+.morada-tab:hover{color:var(--tinta)}
+.morada-tab.on{color:var(--tinta);font-weight:700}
+.morada-tab .mt-ico{transition:opacity .2s,color .2s}
+.morada-tab.on .mt-ico,.morada-tab:hover .mt-ico{color:var(--pig)}
+.morada-tab::after{background:var(--pig);height:2px}
+.morada-tab .nav-badge{margin-left:6px}
+.mt-trazo{position:absolute;left:0;bottom:0;height:3px;width:var(--tw,0);pointer-events:none;z-index:0;
+  border-radius:3px 1px 3px 1px;background:linear-gradient(90deg,var(--pig),color-mix(in srgb,var(--pig) 55%,var(--oro)));
+  transform:translate3d(var(--tl,0),0,0);box-shadow:0 2px 10px -2px var(--pig);opacity:0}
+.con-trazo .mt-trazo{opacity:1}
+.con-trazo .morada-tab::after{display:none}
+.mt-trazo.va{transition:transform .42s var(--ease),width .42s var(--ease),top .42s var(--ease),height .42s var(--ease)}
+.mt-trazo.brota{animation:firmaBrota .4s var(--ease) both}
+@keyframes firmaBrota{from{opacity:0;clip-path:inset(0 50% 0 50%)}to{opacity:1;clip-path:inset(0 0 0 0)}}
+
+/* ---------- Pestañas en el teléfono ----------
+   Una ficha de tinta se desliza bajo la pestaña elegida; las demás son
+   píldoras de papel. */
+@media(max-width:640px){
+  .morada-tabs-label{display:none}
+  .morada-tabs{margin:0 -14px 14px}
+  .morada-tabs-row{gap:6px;padding:4px 14px 8px}
+  .morada-tab{position:relative;z-index:1;padding:8px 13px;border-radius:var(--r-sm);background:var(--papel);border:1px solid var(--linea);
+    color:var(--grafito);box-shadow:0 1px 2px rgba(46,34,14,.05);transition:color .25s var(--ease),border-color .25s var(--ease)}
+  .morada-tab.on{background:var(--tinta);border-color:var(--tinta);color:var(--papel)}
+  .morada-tab.on .mt-ico{color:var(--pig);filter:brightness(1.3)}
+  .con-trazo .morada-tab.on{background:transparent;border-color:transparent}
+  .mt-trazo{top:var(--tt,0);bottom:auto;height:var(--th,34px);border-radius:var(--r-sm);
+    background:var(--tinta);box-shadow:inset 0 -2px 0 var(--pig),0 8px 18px -10px rgba(22,19,14,.8)}
+  @keyframes firmaBrota{from{opacity:0;transform:translate3d(var(--tl,0),0,0) scale(.9)}to{opacity:1;transform:translate3d(var(--tl,0),0,0) scale(1)}}
+}
+
+/* ---------- Barra inferior (móvil): un muelle flotante ---------- */
+@media(max-width:960px){
+  .botnav{left:10px;right:10px;bottom:calc(8px + env(safe-area-inset-bottom,0px));padding:6px;border-radius:20px;
+    background:rgba(255,253,248,.94);border:1px solid var(--linea);
+    box-shadow:0 1px 0 rgba(255,255,255,.9) inset,0 18px 40px -18px rgba(46,34,14,.45),0 2px 8px rgba(46,34,14,.06)}
+  .botnav-item{color:var(--niebla);border-radius:14px;padding:6px 2px 7px;gap:4px}
+  .botnav-item .bi{width:40px;height:28px;border-radius:9px;opacity:1;transition:background .25s var(--ease),color .25s var(--ease),transform .25s var(--ease)}
+  .botnav-item .bl{font-weight:650;color:var(--grafito)}
+  .botnav-item.on{background:none;color:var(--tinta)}
+  .botnav-item.on::before{display:none}
+  .botnav-item.on .bi{background:var(--pig);color:#fff;transform:none;box-shadow:0 8px 16px -8px var(--pig)}
+  .botnav-item.on .bl{color:var(--pig-hondo);font-weight:800}
+  .botnav-item:active{background:none}
+  .botnav-item:active .bi{transform:scale(.92)}
+  .botnav .pronto-dot{top:4px;right:calc(50% - 22px);width:8px;height:8px;border-radius:2px;background:var(--p-vinculos);box-shadow:0 0 0 2px var(--papel)}
+  .main{padding-bottom:calc(86px + env(safe-area-inset-bottom,0px))}
+}
+
+/* ---------- Botones ---------- */
+.btn{background:var(--tinta);color:var(--papel);font-weight:700;letter-spacing:-.005em;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 1px 2px rgba(22,19,14,.2);transition:transform .18s var(--ease),box-shadow .18s var(--ease),background .18s,border-color .18s,color .18s}
+.btn:hover{transform:translateY(-1px);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 12px 26px -12px rgba(22,19,14,.65)}
+.btn:active{transform:translateY(0) scale(.98)}
+.btn.secondary{background:var(--papel);color:var(--tinta);border:1px solid var(--linea-2);box-shadow:0 1px 2px rgba(46,34,14,.06)}
+.btn.secondary:hover{border-color:var(--tinta);box-shadow:0 10px 22px -14px rgba(46,34,14,.5)}
+.btn.ghost{background:transparent;color:var(--grafito);border:1px solid var(--linea);box-shadow:none}
+.btn.ghost:hover{color:var(--tinta);border-color:var(--linea-2);background:rgba(255,253,248,.7);box-shadow:none}
+.btn.gold{position:relative;overflow:hidden;background:var(--oro-vivo);color:#2a1d07;border:0;
+  box-shadow:inset 0 1px 0 rgba(255,246,220,.6),0 1px 2px rgba(122,87,28,.3)}
+.btn.gold::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(255,248,226,.55) 50%,transparent 65%);
+  transform:translateX(-110%);transition:transform .7s var(--ease)}
+.btn.gold:hover::after{transform:translateX(110%)}
+.btn.gold:hover{box-shadow:inset 0 1px 0 rgba(255,246,220,.6),0 12px 26px -12px rgba(122,87,28,.7)}
+
+/* ---------- Tarjetas ---------- */
+.card{background:var(--card);border:1px solid var(--linea);border-radius:var(--r-lg);box-shadow:var(--sombra-1)}
+.card-link:hover{box-shadow:var(--sombra-2);border-color:var(--linea-2)}
+
+/* ---------- Sellos (pills) ----------
+   Un sello con su marcador cuadrado. Mismo tamaño en toda la app. */
+.pill{gap:6px;padding:4px 9px 4px 8px;border-radius:var(--r-xs);border:0;
+  font-size:10.5px;font-weight:750;letter-spacing:.06em;line-height:1.35;
+  color:var(--grafito);background:var(--muro-2);box-shadow:inset 0 0 0 1px var(--linea)}
+.pill::before{content:"";width:5px;height:5px;flex:none;border-radius:1px;background:currentColor;opacity:.75}
+.pill.gold{color:var(--oro-hondo);background:rgba(207,164,87,.15);box-shadow:inset 0 0 0 1px rgba(207,164,87,.38);border:0}
+.pill.gold::before{background:var(--oro);opacity:1}
+.pill.ok{color:#2b6b49;background:rgba(58,138,95,.12);box-shadow:inset 0 0 0 1px rgba(58,138,95,.28)}
+.pill.warn{color:#8a621c;background:rgba(184,134,47,.13);box-shadow:inset 0 0 0 1px rgba(184,134,47,.3)}
+.pill.danger{color:#9a2f2f;background:rgba(178,59,59,.1);box-shadow:inset 0 0 0 1px rgba(178,59,59,.26)}
+.pill.ok::before,.pill.danger::before{animation:firmaPunto 2.4s ease-in-out infinite}
+@keyframes firmaPunto{0%,100%{opacity:.9}50%{opacity:.35}}
+
+/* ---------- Chips y filtros ----------
+   Papel en reposo; elegido = tinta con su trazo de pigmento abajo. */
+.chip{border-radius:var(--r-sm);background:var(--papel);border:1px solid var(--linea);color:var(--tinta-2);font-weight:650}
+.ld-chip,.dsh-chip,.cal-chip,.tp-sus-filtro,.tl-chip,.ph-chip{border-radius:var(--r-sm);background:var(--papel);border:1px solid var(--linea);
+  color:var(--tinta-2);transition:background .18s var(--ease),border-color .18s,color .18s,box-shadow .18s}
+.ld-chip:hover,.dsh-chip:hover,.cal-chip:hover,.tp-sus-filtro:hover,.tl-chip:hover,.ph-chip:hover{border-color:var(--linea-2)}
+.ld-chip.on,.dsh-chip.on,.cal-chip.on,.tp-sus-filtro.on,.tl-chip.on,.ph-chip.on{background:var(--tinta);border-color:var(--tinta);color:var(--papel);
+  box-shadow:inset 0 -2px 0 var(--pig)}
+
+/* ---------- Pestañas internas (fichas, paneles, cotizador) ---------- */
+.ld-tabs{border-bottom-color:var(--linea)}
+.ld-tab{color:var(--grafito);font-weight:650}
+.ld-tab:hover{color:var(--tinta)}
+.ld-tab.on{color:var(--tinta);border-bottom:3px solid var(--pig);padding-bottom:10px}
+.ld-tab span{border-radius:var(--r-xs);font-family:var(--mono);font-size:10px;background:var(--muro-2);color:var(--grafito)}
+.ld-tab.on span{background:var(--pig);color:#fff}
+.tabbtn{color:var(--grafito)}
+.tabbtn::after{background:var(--pig);height:2px}
+.tabbtn.on,.tabbtn:hover{color:var(--tinta)}
+
+/* Segmentos: un riel hundido con la pieza elegida en tinta */
+.seg,.dsh-seg,.cot-tabs{background:var(--muro-2);border:1px solid var(--linea);border-radius:var(--r-md);padding:3px;
+  box-shadow:inset 0 1px 2px rgba(46,34,14,.08)}
+.seg-b,.dsh-seg button,.cot-tab{border-radius:var(--r-sm);color:var(--grafito);font-weight:650;transition:background .2s var(--ease),color .2s,box-shadow .2s}
+.seg-b:hover,.dsh-seg button:hover,.cot-tab:hover{color:var(--tinta)}
+.seg-b.on,.dsh-seg button.on,.cot-tab.on{background:var(--tinta);color:var(--papel);
+  box-shadow:inset 0 -2px 0 var(--pig),0 4px 10px -6px rgba(22,19,14,.7)}
+.seg-b.on .seg-n{background:var(--pig);color:#fff}
+.seg-n{border-radius:var(--r-xs);font-family:var(--mono)}
+
+/* ---------- Campos ---------- */
+.field input,.field textarea,.field select{border-radius:var(--r-sm);border-color:var(--linea-2);background:var(--papel);transition:border-color .18s,box-shadow .18s}
+.field input:focus,.field textarea:focus,.field select:focus{border-color:var(--pig);box-shadow:0 0 0 3px var(--pig-18);outline:0}
+.field label{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--grafito)}
+
+/* ---------- Pulso del Taller (hoy.css) con pigmento ---------- */
+.hoy-tile{border-radius:var(--r-md);background:var(--papel);box-shadow:var(--sombra-1)}
+.hoy-tile:hover{border-color:var(--pig)}
+.hoy-tile b{font-variant-numeric:tabular-nums}
+.hf-step{border-radius:var(--r-md);background:var(--papel)}
+.hf-step.on{border-color:var(--pig-32);background:linear-gradient(180deg,var(--papel),var(--pig-10))}
+.hf-step:hover{border-color:var(--pig)}
+.hf-line{background:linear-gradient(90deg,var(--pig-18) 0 30%,var(--pig) 50%,var(--pig-18) 70% 100%);background-size:200% 100%}
+.hoy-ico,.bq-ico{border-radius:var(--r-sm)}
+.bq-item.on,.bq-item:hover{background:var(--pig-10)}
+
+/* Ficha lateral y modales en papel */
+.auth-box,.bq-box{background:var(--papel)}
+.auth-box{border-radius:var(--r-lg)}
+
+/* ---------- Movimiento reducido ---------- */
+@media (prefers-reduced-motion: reduce){
+  .side .brand .mark::after,.topbar::after,.side .nav-item.sub.active::before,.pill.ok::before,.pill.danger::before{animation:none}
+  .mt-trazo.va{transition:none}
+  .mt-trazo.brota{animation:none}
+  .btn.gold::after{display:none}
+}
+@media print{ .topbar::after,.mt-trazo{display:none} }
