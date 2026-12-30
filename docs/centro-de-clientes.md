@@ -13,7 +13,7 @@ confirmar, la persona queda también en Vínculos.
 | `meta_secret_set/get/forget` | migración 0134 | Token de la página, secreto de la app y llaves en **Vault**. Solo `service_role`, solo nombres `meta_*`. |
 | cron `meta-leads-5min` | migración 0134 | `pg_net` llama a la función cada 5 min con `x-cron-key`. |
 | Edge Function `meta-leads` | `supabase/functions/meta-leads` | `connect`, `sync`, `disconnect`, `webhook_info` (con el JWT del Alma), `cron` y el webhook `leadgen` firmado. `verify_jwt=false`: cada puerta se autentica sola. |
-| Pantalla | `assets/js/centro-clientes.js` | Lista, detalle, mensaje de confirmación, importación CSV, avisos en directo. Se carga antes que `anima.js`. |
+| Pantalla | `assets/js/centro-clientes.js`, `centro-resumen.js`, `assets/css/centro.css` | Lista, resumen, detalle, mensaje de confirmación, importación CSV, avisos en directo. Se carga antes que `anima.js`. |
 
 Las solicitudes viven en memoria (`CC`), no en `state`: `save()` vuelca `state` a
 localStorage y no queremos datos de terceros guardados en el teléfono.
@@ -29,17 +29,43 @@ Cada solicitud guarda `client_id` (Vínculo), `project_id` (Proyecto) y `quote_i
 | **✎ Cotizar** (panel) | Vínculo + Proyecto en «Cotizando» (título `Nombre · Ciudad`, notas con medidas e idea) y abre el Cotizador con cliente, proyecto y notas puestos. |
 | Guardar la cotización | La solicitud queda «Cotizada» con `quote_id`; si el proyecto sigue en «Cotizando», su valor total pasa a ser el de la cotización. |
 | Etapa «Cotizada» a mano | Si no tenía proyecto, se crea. |
-| Etapa «Ganada» a mano | El proyecto pasa de «Cotizando» a «Aprobado». |
-| Proyecto a «Aprobado» o más | La solicitud queda «Ganada» (`leadTrasProyecto`, desde `setProjectStatus`). |
+| Etapa «Concretada» a mano | El proyecto pasa de «Cotizando» a «Aprobado». |
+| Proyecto a «Aprobado» o más | La solicitud queda «Concretada» (`leadTrasProyecto`, desde `setProjectStatus`). |
 | Editar nombre/contacto | Se copia al Vínculo enlazado y al nombre de cliente del proyecto. |
 
 Las fichas de Vínculo y de Proyecto muestran de qué solicitud (y campaña) vinieron,
 con botón de WhatsApp; tocarla vuelve al Centro de clientes con la solicitud abierta.
 
 **＋ Nuevo cliente** crea una solicitud `source='manual'` (Instagram, WhatsApp,
-recomendado…) con el mismo formulario de edición. Filtros: campaña de Meta (y
-tarjetas de rendimiento por campaña: llegadas, cotizadas, ganadas), días (hoy,
-ayer, 3/7/14/30/90 días) o un rango de fechas.
+recomendado…) con el mismo formulario de edición.
+
+## La pantalla
+
+Dos vistas con el mismo periodo: **Solicitudes** y **Resumen**. El periodo es un solo
+selector (todo, hoy, ayer, 7 o 30 días, fechas a elección, **por mes**, por año) con
+flechas para pasar de mes en mes.
+
+- **Solicitudes**: cuatro cifras que filtran (por atender, en conversación, concretadas,
+  no concretadas), el buscador y «Filtros» (ciudad, etapa exacta, campaña, origen,
+  etiqueta, orden, juntar envíos). Los filtros puestos quedan a la vista y se quitan con
+  un toque. Con un periodo elegido se muestra el envío de ese periodo, no el último de la
+  persona. «Seleccionar varias», el mensaje, el CSV y la conexión están en «⋯».
+- Las etapas `ganado` y `descartado` se leen **Concretada** y **No concretada**; en la base
+  no cambian.
+
+## Resumen (`assets/js/centro-resumen.js`)
+
+Cifras del periodo, mejor mes y mes más flojo, gráficos mes a mes, embudo, cuáles se
+concretaron y cuáles no, campañas (aquí se renombran con ✎) y ciudades.
+
+| Regla | Detalle |
+|---|---|
+| Qué se cuenta | Solicitudes, no personas. «De anuncios» (por defecto) o «Todas». |
+| Mes | El de **llegada**, aunque se concrete después. |
+| Mejor / más flojo | Más concretadas; si empatan, mayor porcentaje y luego más solicitudes. El mes en curso no puede ser el más flojo. |
+| Abiertas | Todo lo que no es Concretada ni No concretada. No se dan por perdidas solas: se avisa si llevan más de 60 días. |
+| Inversión | `meta_ads_daily`, de toda la cuenta. Antes del primer día sincronizado dice «sin dato», nunca cero; costos y ROAS se calculan desde ese día. |
+| Valor ganado y ROAS | `adResumenCuenta`, el mismo cálculo del panel Anuncios (sin su filtro de campaña). |
 
 ## Proyectos que ya existían, ganados por anuncios
 
@@ -50,7 +76,7 @@ anuncios**) se elige la **campaña de Meta** de la lista y la **fecha en que lle
 
 | Qué pasa | Detalle |
 |---|---|
-| Se crea (o se reutiliza) una solicitud `source='manual'` | Enlazada al proyecto y al Vínculo, con `campaign_name` = la campaña elegida y `lead_created_at` = la fecha. Proyecto aprobado → «Ganada»; en «Cotizando» → «Cotizada» y pasa a «Ganada» sola al aprobarse. |
+| Se crea (o se reutiliza) una solicitud `source='manual'` | Enlazada al proyecto y al Vínculo, con `campaign_name` = la campaña elegida y `lead_created_at` = la fecha. Proyecto aprobado → «Concretada»; en «Cotizando» → «Cotizada» y pasa a «Concretada» sola al aprobarse. |
 | Cuenta en el ROAS | `adAnima` acepta las solicitudes manuales que nombran una campaña real de Meta. **Valor ganado** = presupuesto del proyecto. |
 | Periodo | Cuenta en el periodo de la **fecha de llegada**, no en el de hoy: así el retorno cae donde estaba la inversión. |
 | **Quitar** | Borra la campaña de la solicitud: sigue en el Taller pero deja de contar. |
@@ -58,13 +84,6 @@ anuncios**) se elige la **campaña de Meta** de la lista y la **fecha en que lle
 Sin migración: usa columnas que ya existían. Una solicitud manual cuyo origen es texto
 libre («Instagram», «recomendado») sigue sin contar; solo cuenta si nombra una campaña
 sincronizada. Un proyecto sin valor total suma 0 al valor ganado: la ficha lo avisa.
-
-## ROAS en el resumen
-
-Bajo el encabezado del Centro de clientes: **ganadas por anuncios, valor ganado,
-inversión en Meta y ROAS**, en el mismo tramo de fechas que el filtro «Días» de la lista
-(sin filtro, todo el historial sincronizado). Aparece solo con la cuenta publicitaria
-conectada. Es el mismo número del panel Anuncios, sin su filtro de campaña.
 
 ## Conectar la página (una vez)
 
