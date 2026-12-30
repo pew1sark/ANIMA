@@ -1,0 +1,65 @@
+/* ===========================================================
+   ARMAZÓN MÓVIL — dónde va cada pieza fija de la pantalla.
+   -----------------------------------------------------------
+   Es el único lugar que decide la posición de la cabecera, la barra inferior,
+   las fichas y las ventanas en el teléfono. Se carga al final.
+
+   En iOS, al abrir el teclado la pantalla visible se corre sobre la página, y
+   al cerrarlo a veces no vuelve: todo lo "fijo" queda desplazado ese mismo
+   tramo (la barra al medio, la cabecera y los botones de atrás fuera de la
+   vista). Con la página desplazándose entera no hay cómo distinguir ese
+   desfase de un desplazamiento normal.
+
+   Por eso aquí la página NO se desplaza: mide justo la pantalla y solo se
+   mueve el contenido (#view). Así cualquier desplazamiento de la ventana es un
+   error y ajustarPantalla() (anima.js) lo devuelve a cero.
+
+   Reglas para no volver atrás:
+   - Nada de scroll en html, body, .app ni .main: solo #view.
+   - En JS, la posición se lee con pantallaY() y se mueve con scrollTopNow().
+   - Lo que flote sobre la barra usa bottom:var(--sobre-barra).
+   Se comprueba con: node pruebas/studio-movil.cjs
+   =========================================================== */
+@media screen and (max-width:960px){
+  :root{
+    --barra-abajo:calc(8px + env(safe-area-inset-bottom,0px));
+    --sobre-barra:calc(88px + env(safe-area-inset-bottom,0px));
+    --desfase:0px;                     /* lo que iOS deja corrido; lo escribe ajustarPantalla() */
+  }
+  html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+  body{position:relative;min-height:0;height:100dvh;padding-top:var(--desfase)}
+  .app{display:block;height:100%;min-height:0}
+  .main{height:100%;display:flex;flex-direction:column;padding:0}
+
+  .topbar{position:relative;flex:none;padding-top:calc(8px + env(safe-area-inset-top,0px));padding-bottom:8px}
+  .view{flex:1 1 auto;min-height:0;width:100%;overflow-x:hidden;overflow-y:auto;overscroll-behavior:none;
+    -webkit-overflow-scrolling:touch;padding-bottom:calc(var(--sobre-barra) + 20px)}
+  .botnav{position:absolute;left:10px;right:10px;bottom:var(--barra-abajo)}
+  .fab{bottom:var(--sobre-barra)}
+
+  /* Escribiendo: la barra se aparta y el último campo puede subir sobre el teclado. */
+  .teclado .botnav,.teclado .fab{visibility:hidden;pointer-events:none}
+  .teclado .view{padding-bottom:calc(var(--teclado,0px) + 24px)}
+
+  /* Atrás siempre arriba a la izquierda dentro de un proyecto o vínculo. */
+  .home-logo{width:44px;height:44px}
+  .home-logo .hl-atras{display:none}
+  .con-ficha .home-logo .hl-marca{display:none}
+  .con-ficha .home-logo .hl-atras{display:block}
+  [data-projback],[data-vinback],.pd-bar .btn{min-height:44px}
+
+  /* Una ficha lateral abierta manda sobre la cabecera y la barra. */
+  .main:has(.ld-drawer,.dsh-map-card.is-full){position:relative;z-index:130}
+  .main:has(.ld-drawer,.dsh-map-card.is-full) .view{position:relative;z-index:130;overflow:hidden}
+  .ld-drawer,.dsh-map-card.is-full{top:var(--desfase)}
+  .ld-dh{padding-top:calc(14px + env(safe-area-inset-top,0px))}
+  .ld-dh button:last-child{min-width:44px;min-height:44px}
+
+  /* Ventanas: la X se queda arriba aunque el formulario sea largo. */
+  .auth-modal{top:var(--desfase);padding:calc(12px + env(safe-area-inset-top,0px)) 12px calc(12px + env(safe-area-inset-bottom,0px))}
+  .teclado .auth-modal{bottom:auto;height:calc(100% - var(--teclado,0px))}
+  .auth-box{width:min(460px,100%);max-height:100%;padding-top:0;overscroll-behavior:contain}
+  .auth-head{position:sticky;top:0;z-index:3;margin:0 -24px 14px;padding:12px 14px 12px 24px;
+    background:var(--papel,#fff);border-bottom:1px solid var(--line)}
+  .auth-head .btn{min-width:44px;min-height:44px;justify-content:center}
+}
