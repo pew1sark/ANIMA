@@ -35,25 +35,18 @@
 const CC = { leads: undefined, conn: undefined, loading: false, busy: "", pick: null, draft: null, connectOpen: false, tplOpen: false,
              q: "", ciudad: "", origen: "", fecha: "", campana: "", etiqueta: "", desde: "", hasta: "",
              edit: false, nuevo: false, propios: new Set(),
-             sel: new Set(), alias: new Map(), campEdit: null, atrib: null, ver: 0, pers: null };
+             sel: new Set(), alias: new Map(), campEdit: null, atrib: null, ver: 0, pers: null,
+             filtros: false, selModo: false, alcance: "anuncios", cuales: "ganado", cualesVer: 0 };
 
-/* Rango de días: se mide en días del calendario local, no en horas. */
-const LEAD_FECHAS = [
-  ["hoy", "Hoy"], ["ayer", "Ayer"], ["3", "Últimos 3 días"], ["7", "Últimos 7 días"], ["14", "Últimos 14 días"],
-  ["30", "Últimos 30 días"], ["90", "Últimos 90 días"], ["mes", "Este mes"], ["mesant", "Mes pasado"],
-  ["anio", "Este año"], ["rango", "Elegir fechas…"]
-];
+/* Periodos rápidos. Los meses y los años salen de las solicitudes que hay
+   (leadPeriodoHTML) y se guardan como «m:2026-10» y «a:2026». Todo se mide en
+   días del calendario local, no en horas. */
+const LEAD_FECHAS = [["", "Todo el tiempo"], ["hoy", "Hoy"], ["ayer", "Ayer"], ["7", "Últimos 7 días"], ["30", "Últimos 30 días"], ["rango", "Elegir fechas…"]];
 /* Cuántas filas se dibujan de una vez: con miles de solicitudes la lista entera
    haría lenta la pantalla en el teléfono. «Ver más» suma otro tramo. */
-const LEAD_TRAMO = 200;
+const LEAD_TRAMO = 60;
 /* La base entrega como mucho 1000 filas por consulta: se piden por páginas. */
 const LEAD_PAGINA = 1000, LEAD_MAX = 50000;
-/* Los periodos que se ven como botones, siempre a la vista (los demás siguen
-   funcionando si quedaron guardados). */
-const LEAD_FECHAS_BOTONES = [
-  ["", "Todo"], ["hoy", "Hoy"], ["ayer", "Ayer"], ["7", "7 días"], ["30", "30 días"],
-  ["mes", "Este mes"], ["mesant", "Mes pasado"], ["anio", "Este año"], ["rango", "📅 Elegir fechas"]
-];
 const LEAD_SIN_CAMPANA = "__sin";
 
 /* Etapas como en el Centro de clientes potenciales de Meta (migración 0135). */
@@ -62,20 +55,26 @@ const LEAD_ETAPAS = [
   ["revisado",   "Por responder", "lb-rev"],
   ["contactado", "Contactada",    "lb-con"],
   ["cotizado",   "Cotizada",      "lb-cot"],
-  ["ganado",     "Ganada",        "lb-won"],
-  ["descartado", "Descartada",    "lb-off"]
+  ["ganado",     "Concretada",    "lb-won"],
+  ["descartado", "No concretada", "lb-off"]
 ];
 const LEAD_ESTADOS = Object.fromEntries(LEAD_ETAPAS.map(([k, t, cls], i) => [k, { t, cls, i }]));
-/* Pestañas de arriba: filtran por etapa. «Activas» es todo menos lo descartado. */
+/* En qué está cada una. Las cuatro primeras se ven siempre, con su cuenta; sin
+   ninguna elegida se listan las activas (todo menos lo no concretado). Las de una
+   sola etapa se eligen en «Filtros». */
 const LEAD_TABS = [
+  ["atender", "Por atender", l => l.status === "nuevo" || l.status === "revisado"],
+  ["charla", "En conversación", l => l.status === "contactado" || l.status === "cotizado"],
+  ["ganado", "Concretadas", l => l.status === "ganado"],
+  ["descartado", "No concretadas", l => l.status === "descartado"],
   ["activas", "Activas", l => l.status !== "descartado"],
   ["nuevo", "Nuevas", l => l.status === "nuevo"],
   ["revisado", "Por responder", l => l.status === "revisado"],
   ["contactado", "Contactadas", l => l.status === "contactado"],
-  ["cotizado", "Cotizadas", l => l.status === "cotizado"],
-  ["ganado", "Ganadas", l => l.status === "ganado"],
-  ["descartado", "Descartadas", l => l.status === "descartado"]
+  ["cotizado", "Cotizadas", l => l.status === "cotizado"]
 ];
+const LEAD_TABS_VISTA = 4, LEAD_TABS_ETAPA = ["nuevo", "revisado", "contactado", "cotizado"];
+const leadTabActual = () => LEAD_TABS.find(t => t[0] === state.leadTab) || LEAD_TABS.find(t => t[0] === "activas");
 const LEAD_ORDEN = [
   ["recientes", "Más recientes"], ["actividad", "Última actividad"], ["antiguas", "Más antiguas"],
   ["envios", "Más envíos primero"], ["etapa", "Etapa"], ["etiqueta", "Etiqueta A–Z"],
@@ -162,7 +161,7 @@ function leadPosicion(){
   const d = document.querySelector(".ld-drawer"), f = document.activeElement;
   let foco = null;
   if(f && f.closest && f.closest("#view")){
-    for(const at of ["data-leadstage", "data-leadfiltro", "data-leadorden"]){
+    for(const at of ["data-leadstage", "data-leadfiltro", "data-leadorden", "data-leadperiodo", "data-leadmes", "data-cr"]){
       if(!f.hasAttribute(at)) continue;
       const v = f.getAttribute(at);
       foco = "[" + at + (v ? '="' + (window.CSS && CSS.escape ? CSS.escape(v) : v) + '"' : "") + "]";
@@ -270,7 +269,16 @@ function leadWaNumero(p){
 }
 
 /* ---------- filtros y orden ---------- */
-function leadCiudad(l){ return String(l.city || "").split(/[,·]/)[0].trim(); }
+/* El formulario de Meta manda la opción tal cual («otra_ciudad · Temuco»): se quita
+   «otra ciudad», que no dice nada, y los guiones bajos. */
+function leadLugares(l){
+  return String(l.city || "").split(/[,·]/).map(x => {
+    const t = x.replace(/_/g, " ").replace(/\s+/g, " ").trim();
+    return x.includes("_") ? t.charAt(0).toUpperCase() + t.slice(1) : t;
+  }).filter(t => t && !/^otr[ao]( ciudad| comuna| lugar)?$/i.test(t));
+}
+function leadCiudad(l){ return leadLugares(l)[0] || ""; }
+function leadUbicacion(l){ return leadLugares(l).join(" · "); }
 /* Los «Chat automático» de Messenger/Instagram no traen nombre ni teléfono:
    la persona está en la conversación de Meta, no en un formulario. */
 function leadEsChat(l){ return /chat/i.test(l.form_name || "") && !l.phone && !l.email; }
@@ -304,6 +312,8 @@ function leadDeAnuncio(l){
   const o = leadOrigen(l);
   return (o === "fb" || o === "ig" || o === "csv") && !leadEsChat(l) && !!(l.ad_id || l.campaign_name);
 }
+/* Lo de arriba más los clientes anotados a mano que nombran una campaña real. */
+function leadPorAnuncio(l){ return leadDeAnuncio(l) || leadAtribuida(l); }
 function leadTexto(l){ return deburr([l.full_name, l.phone, l.email, l.city, l.idea, l.measures, l.campaign_name, leadCampana(l), l.ad_name, ...leadTags(l)].filter(Boolean).join(" ")); }
 /* La campaña tal como llega de Meta, y el nombre propio que le puso el Alma.
    Todo lo que se muestra o se filtra usa el propio: dos campañas con el
@@ -466,13 +476,12 @@ function leadElegirFecha(k){
 const leadYmd = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 function leadRangoDias(){
   const f = CC.fecha; if(!f) return null;
+  if(f.startsWith("m:")){ const [y, m] = f.slice(2).split("-").map(Number); return [f.slice(2) + "-01", leadYmd(new Date(y, m, 0))]; }
+  if(f.startsWith("a:")) return [f.slice(2) + "-01-01", f.slice(2) + "-12-31"];
   const hoy = new Date(); hoy.setHours(0,0,0,0);
   const off = n => { const d = new Date(hoy); d.setDate(d.getDate() + n); return leadYmd(d); };
   if(f === "hoy")    return [off(0), off(0)];
   if(f === "ayer")   return [off(-1), off(-1)];
-  if(f === "mes")    return [leadYmd(new Date(hoy.getFullYear(), hoy.getMonth(), 1)), off(0)];
-  if(f === "mesant") return [leadYmd(new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1)), leadYmd(new Date(hoy.getFullYear(), hoy.getMonth(), 0))];
-  if(f === "anio")   return [hoy.getFullYear() + "-01-01", off(0)];
   if(f === "rango")  return [CC.desde || "", CC.hasta || ""];
   return [off(1 - Number(f)), off(0)];   // «últimos 7 días» = hoy y los 6 anteriores
 }
@@ -483,9 +492,42 @@ function leadVentana(){
   const fin = r[1] ? (() => { const [y, m, d] = r[1].split("-").map(Number); return new Date(y, m - 1, d + 1).getTime(); })() : Infinity;
   return [r[0] ? dia(r[0]) : -Infinity, fin];
 }
+/* ---------- meses ---------- */
+const leadMes = l => leadYmd(new Date(l.lead_created_at)).slice(0, 7);
+function leadMesNombre(ym, corto){
+  const [y, m] = ym.split("-").map(Number), d = new Date(y, m - 1, 1);
+  if(corto) return d.toLocaleDateString("es", { month:"short" }).replace(".", "").slice(0, 3);
+  const t = d.toLocaleDateString("es", { month:"long" }); return t.charAt(0).toUpperCase() + t.slice(1) + " " + y;
+}
+/* Meses con solicitudes, el más reciente primero: [["2026-12", 41], …]. */
+function leadMeses(){
+  const m = new Map(); leadsList().forEach(l => { const k = leadMes(l); m.set(k, (m.get(k) || 0) + 1); });
+  return [...m.entries()].sort((a, b) => b[0].localeCompare(a[0]));
+}
+/* Un solo control de periodo para la lista y el resumen: un selector (en el
+   teléfono, la rueda de siempre) y dos flechas para pasar de mes en mes. */
+function leadPeriodoHTML(){
+  const meses = leadMeses(), anios = [...new Set(meses.map(x => x[0].slice(0, 4)))];
+  const op = (v, t) => `<option value="${v}" ${v === CC.fecha ? "selected" : ""}>${esc(t)}</option>`;
+  const i = CC.fecha.startsWith("m:") ? meses.findIndex(x => x[0] === CC.fecha.slice(2)) : -1;
+  const antes = meses[i + 1], despues = i > 0 ? meses[i - 1] : null;
+  const flecha = (x, t, s) => `<button class="cc-paso" data-leadmes="${x ? x[0] : ""}" ${x ? "" : "disabled"} aria-label="${t}${x ? ": " + esc(leadMesNombre(x[0])) : ""}">${s}</button>`;
+  return `<div class="cc-periodo" role="group" aria-label="Periodo">
+      ${flecha(antes, "Mes anterior", "‹")}
+      <select class="ld-sel cc-mes ${CC.fecha ? "on" : ""}" data-leadperiodo aria-label="Mes o periodo">
+        ${LEAD_FECHAS.map(([k, t]) => op(k, t)).join("")}
+        ${meses.length ? `<optgroup label="Por mes">${meses.map(([k, n]) => op("m:" + k, leadMesNombre(k) + " · " + n)).join("")}</optgroup>` : ""}
+        ${anios.length ? `<optgroup label="Por año">${anios.map(y => op("a:" + y, "Todo " + y)).join("")}</optgroup>` : ""}
+      </select>
+      ${flecha(despues, "Mes siguiente", "›")}
+    </div>
+    ${CC.fecha === "rango" ? `<div class="cc-rango"><label>Desde <input type="date" data-leadrango="desde" value="${esc(CC.desde)}" max="${esc(CC.hasta || leadYmd(new Date()))}"></label><label>Hasta <input type="date" data-leadrango="hasta" value="${esc(CC.hasta)}" min="${esc(CC.desde || "")}" max="${esc(leadYmd(new Date()))}"></label></div>` : ""}`;
+}
 /* «del 3 mar al 9 mar 2026», para que se lea qué tramo está mirando. */
 function leadRangoTexto(){
   const r = leadRangoDias(); if(!r) return "";
+  if(CC.fecha.startsWith("m:")) return "en " + leadMesNombre(CC.fecha.slice(2)).toLowerCase().replace(" ", " de ");
+  if(CC.fecha.startsWith("a:")) return "en " + CC.fecha.slice(2);
   const fmt = (s, anio) => { const [y, m, d] = s.split("-").map(Number);
     return new Date(y, m - 1, d).toLocaleDateString("es", anio ? { day:"numeric", month:"short", year:"numeric" } : { day:"numeric", month:"short" }); };
   if(!r[0] && !r[1]) return "";
@@ -496,11 +538,12 @@ function leadRangoTexto(){
 }
 
 /* Lo que se lista es una «unidad»: { l: la solicitud que se muestra, p: su persona }.
-   Agrupado, hay una unidad por persona y se muestra su envío más reciente; sin
+   Agrupado, hay una unidad por persona y se muestra su envío más reciente que cumple
+   los filtros (en octubre se ve lo que pidió en octubre, no lo de diciembre); sin
    agrupar, una por solicitud. Así las pestañas, el orden y la lista cuentan lo mismo. */
 function leadPasaFiltros(l){
   if(CC.ciudad && deburr(leadCiudad(l)) !== CC.ciudad) return false;
-  if(CC.origen && !(CC.origen === LEAD_ANUNCIOS ? leadDeAnuncio(l) : leadOrigen(l) === CC.origen)) return false;
+  if(CC.origen && !(CC.origen === LEAD_ANUNCIOS ? leadPorAnuncio(l) : leadOrigen(l) === CC.origen)) return false;
   if(CC.campana && !(CC.campana === LEAD_SIN_CAMPANA ? !leadCampana(l) : leadCampana(l) === CC.campana)) return false;
   const w = leadVentana();
   if(w){ const t = leadT(l); if(!(t >= w[0] && t < w[1])) return false; }
@@ -515,13 +558,13 @@ function leadEtiquetaPasa(tags){
    Una persona entra si alguno de sus envíos cumple el filtro. */
 function leadsSinPestana(){
   if(leadAgrupado()){
-    return leadPersonasAlDia().personas.filter(pe => leadEtiquetaPasa(pe.tags) && pe.leads.some(leadPasaFiltros))
-      .map(pe => ({ l: pe.principal, p: pe }));
+    return leadPersonasAlDia().personas.filter(pe => leadEtiquetaPasa(pe.tags))
+      .map(pe => ({ l: pe.leads.find(leadPasaFiltros), p: pe })).filter(u => u.l);
   }
   return leadsList().filter(leadPasaFiltros).map(l => ({ l, p: leadPersona(l) })).filter(u => leadEtiquetaPasa(u.p.tags));
 }
 function leadsFiltrados(){
-  const tab = LEAD_TABS.find(t => t[0] === (state.leadTab || "activas")) || LEAD_TABS[0];
+  const tab = leadTabActual();
   const U = leadsSinPestana().filter(u => tab[2](u.l));
   const t = u => leadT(u.l), agr = leadAgrupado();
   const act = u => agr ? u.p.actividad : leadActividad(u.l);
@@ -542,7 +585,8 @@ function leadsFiltrados(){
 function leadCuentaTexto(n){
   const per = CC.fecha ? leadRangoTexto() : "";
   const nom = leadAgrupado() ? (n === 1 ? " persona" : " personas") : (n === 1 ? " solicitud" : " solicitudes");
-  return n.toLocaleString("es") + nom + (per ? " " + per : "");
+  const act = leadTabActual()[0] === "activas" ? (n === 1 ? " activa" : " activas") : "";
+  return n.toLocaleString("es") + nom + act + (per ? " " + per : "");
 }
 /* Buscar filtra en el sitio: el campo y el teclado no se mueven. */
 function leadAplicarBusqueda(){
@@ -570,15 +614,15 @@ function leadSelPintar(){
   document.querySelectorAll("[data-leadsel]").forEach(i => { const on = CC.sel.has(i.dataset.leadsel); i.checked = on; const r = i.closest(".ld-row"); if(r) r.classList.toggle("is-sel", on); });
   const all = document.querySelector("[data-leadselall]");
   if(all){ all.checked = todas; all.indeterminate = n > 0 && !todas; }
-  document.querySelector(".ld-table") && document.querySelector(".ld-table").classList.toggle("is-selecting", n > 0);
-  bar.hidden = !n;
-  if(!n){ bar.innerHTML = ""; return; }
+  document.querySelector(".ld-table") && document.querySelector(".ld-table").classList.toggle("is-selecting", n > 0 || CC.selModo);
+  bar.hidden = !n && !CC.selModo;
+  if(!n){ bar.innerHTML = CC.selModo ? `<b>Toca las que quieras seleccionar</b><button class="ld-selbtn is-x" data-leadselnone aria-label="Salir de la selección">✕</button>` : ""; return; }
   if(CC.busy === "masivo") return;
-  bar.innerHTML = `<b>${n} seleccionada${n===1?"":"s"}${leadAgrupado() ? ` <small class="muted">· cambia el envío más reciente de cada persona</small>` : ""}</b>
+  bar.innerHTML = `<b>${n} seleccionada${n===1?"":"s"}${leadAgrupado() ? ` <small class="muted">· cambia el envío que se ve de cada persona</small>` : ""}</b>
     ${!todas && vis.length > n ? `<button class="ld-selbtn" data-leadselvis>Seleccionar las ${vis.length}</button>` : ""}
     <label class="ld-selmove"><span>Mover a</span><select data-leadselstage aria-label="Cambiar la etapa de las seleccionadas"><option value="">Elegir etapa…</option>${LEAD_ETAPAS.map(([k, t]) => `<option value="${k}">${t}</option>`).join("")}</select></label>
     <label class="ld-selmove"><span>Etiquetar</span><select data-leadseltag aria-label="Poner una etiqueta a las seleccionadas"><option value="">Elegir etiqueta…</option>${leadEtiquetasEnUso().map(([k, c]) => `<option value="${esc(c.t)}">${esc(c.t)}</option>`).join("")}<option value="__nueva">＋ Nueva etiqueta…</option></select></label>
-    <button class="ld-selbtn is-out" data-leadseldescartar>Descartar</button>
+    <button class="ld-selbtn is-out" data-leadseldescartar>No concretada</button>
     <button class="ld-selbtn is-x" data-leadselnone aria-label="Quitar la selección">✕</button>`;
 }
 
@@ -650,33 +694,11 @@ async function leadCampRenombrar(nombre, nuevo){
 }
 
 /* Tiempo promedio entre que llega y se contacta: el dato que Meta pone arriba. */
-function leadRespuestaMedia(){
-  const xs = leadsList().filter(l => l.contacted_at).map(l => new Date(l.contacted_at) - new Date(l.lead_created_at)).filter(x => x > 0);
+function leadRespuestaMedia(L){
+  const xs = (L || leadsList()).filter(l => l.contacted_at).map(l => new Date(l.contacted_at) - new Date(l.lead_created_at)).filter(x => x > 0);
   if(!xs.length) return "";
   const m = xs.reduce((s, x) => s + x, 0) / xs.length / 60000;
   return m < 60 ? Math.round(m) + " min" : m < 1440 ? (m / 60).toFixed(1).replace(".0", "") + " h" : (m / 1440).toFixed(1).replace(".0", "") + " d";
-}
-
-/* ROAS en el resumen del Centro de clientes: lo que dejaron las solicitudes que vienen de
-   anuncios (incluidos los proyectos que ya existían y se marcaron «Ganado por anuncios»)
-   frente a lo invertido en Meta, en el mismo tramo de fechas que el filtro de la lista.
-   Es el mismo cálculo del panel Anuncios (adResumenCuenta), así no pueden diferir. */
-function leadResumenRoasHTML(){
-  if(!leadAnunciosPedir() || !AD.con) return "";
-  const f = CC.fecha, rd = leadRangoDias() || ["", ""];
-  const r = adResumenCuenta(rd[0] || "0000-01-01", rd[1] || "9999-12-31");
-  if(!r || (!r.spend && !r.ganadas)) return "";
-  const tile = (k, v, d, ayuda) => `<div class="ad-kpi" ${ayuda ? `title="${esc(ayuda)}"` : ""}><span>${esc(k)}</span><b>${v}</b>${d || ""}</div>`;
-  const cur = adCur(), ANIMA = typeof ANIMA_CUR !== "undefined" ? ANIMA_CUR : "CLP";
-  return `<div class="ld-roas" aria-label="Retorno de los anuncios">
-    <div class="ad-kpis ad-kpis-r">
-      ${tile("Ganadas por anuncios", adNum(r.ganadas), r.solicitudes ? `<small class="ad-d">de ${adNum(r.solicitudes)} solicitud${r.solicitudes === 1 ? "" : "es"}</small>` : "")}
-      ${tile("Valor ganado", money(r.valorGanado), "", "Presupuesto de los proyectos ganados por anuncios")}
-      ${tile("Inversión en Meta", adMoney(r.spend), r.fx !== 1 ? `<small class="ad-d">1 ${esc(cur)} = ${esc(adNum(r.fx))} ${esc(ANIMA)}</small>` : "")}
-      ${tile("Retorno (ROAS)", isFinite(r.roas) && r.spend ? adDec(r.roas, 1) + "×" : "—", "", "Valor ganado / inversión")}
-    </div>
-    <p class="ld-roas-n muted">Periodo: ${esc(f ? (leadRangoTexto() || "fechas elegidas") : "todo el tiempo")}. Un cliente que ya tenías se suma desde la ficha de su proyecto → «Ganado por anuncios». <button class="ld-mini" data-go="anuncios">Ver Anuncios →</button></p>
-  </div>`;
 }
 
 function leadEtapaSelect(l, extra){
@@ -694,17 +716,17 @@ function leadFilaHTML(u){
   const envios = pe.leads.length;
   /* Las anteriores de esa persona: ¿ya se cotizó o ganó alguna? Sirve para reconocer a quien vuelve. */
   const previas = pe.leads.filter(x => x !== l);
-  const antes = previas.find(x => x.status === "ganado") ? "ya ganada antes" : previas.find(x => x.status === "cotizado") ? "ya cotizada antes" : "";
+  const antes = previas.find(x => x.status === "ganado") ? "ya concretada antes" : previas.find(x => x.status === "cotizado") ? "ya cotizada antes" : "";
   const badge = envios > 1 ? `<span class="ld-envios" title="${esc("Escribió " + envios + " veces" + (antes ? " · " + antes : ""))}">${envios} envíos${antes ? " · " + esc(antes) : ""}</span>` : "";
   const tags = pe.tags.length ? `<span class="ld-tags">${pe.tags.map(t => leadTagHTML(t, `data-leadtagfiltro="${esc(deburr(t))}" role="button" tabindex="0" title="Ver solo «${esc(t)}»"`)).join("")}</span>` : "";
   const q = agr ? pe.texto : leadTexto(l) + " " + pe.tags.map(deburr).join(" ");
   return `<div class="ld-row ${l.status==='nuevo'?'is-new':''} ${String(state.leadOpen)===String(l.id)?'is-open':''} ${sel?'is-sel':''}" role="row" tabindex="0" data-leadopen="${esc(l.id)}" data-q="${esc(q)}">
       <div class="ld-c ld-name" role="cell"><label class="ld-chk" data-leadchk title="Seleccionar"><input type="checkbox" data-leadsel="${esc(l.id)}" ${sel?"checked":""} aria-label="Seleccionar a ${esc(leadNombre(l))}"></label><span class="ld-av ${leadEsChat(l) ? "is-chat" : ""}">${leadEsChat(l) ? "💬" : initials(l.full_name || "?")}</span><div><b>${esc(leadNombre(l))}</b><small>${esc(l.phone || l.email || (leadEsChat(l) ? "Responde en el chat de Meta" : "Sin contacto"))}</small>${badge || tags ? `<span class="ld-meta">${badge}${tags}</span>` : ""}</div></div>
       <div class="ld-c ld-etapa" role="cell">${leadEtapaSelect(l)}</div>
-      <div class="ld-c ld-city" role="cell" data-med="${l.measures ? " · " + esc(l.measures) : ""}">${esc(l.city || "—")}</div>
+      <div class="ld-c ld-city" role="cell" data-med="${l.measures ? " · " + esc(l.measures) : ""}">${esc(leadUbicacion(l) || "Sin ciudad")}</div>
       <div class="ld-c ld-med" role="cell">${esc(l.measures || "—")}</div>
       <div class="ld-c ld-idea" role="cell">${esc(l.idea || "")}</div>
-      <div class="ld-c ld-when" role="cell"><b>${esc(postDate(l.lead_created_at))}</b><small title="${esc(leadCampana(l))}">${esc(leadCampana(l) || LEAD_ORIGEN_T[leadOrigen(l)])}</small></div>
+      <div class="ld-c ld-when" role="cell"><b title="${esc(leadCampana(l) || LEAD_ORIGEN_T[leadOrigen(l)])}">${esc(postDate(l.lead_created_at))}</b></div>
       <div class="ld-c ld-acts" role="cell">${wa ? `<button class="ld-wa" data-leadwago="${esc(l.id)}" title="Escribir a ${esc(leadPrimerNombre(l.full_name) || "este cliente")} por WhatsApp">${WA_SVG}<span>WhatsApp</span></button>` : leadEsChat(l) ? `<a class="ld-wa is-chat" href="${LEAD_INBOX}" target="_blank" rel="noopener" title="Responder en la bandeja de Meta">💬<span>Messenger</span></a>`
          : `<button class="ld-wa is-add" data-leadedit="${esc(l.id)}" title="Agregar el teléfono">${WA_SVG}<span>＋ Teléfono</span></button>`}</div>
     </div>`;
@@ -720,69 +742,79 @@ function vCentro(a){
   if(CC.leads === null){
     return `<div class="grid"><div class="card s12"><p class="muted">No se pudieron cargar las solicitudes.</p><button class="btn sm" data-leadreload>Reintentar</button></div></div>`;
   }
-  const L = leadsList();
   CC.pers = leadPersonasCalcular();
-  const agr = leadAgrupado();
-  const tabActual = state.leadTab || "activas";
-  const enFiltro = leadsSinPestana();
-  const tabs = LEAD_TABS.map(([k, t, f]) => { const n = enFiltro.filter(u => f(u.l)).length;
-    return `<button class="ld-tab ${tabActual===k?'on':''}" data-leadtab="${k}" ${tabActual===k?'aria-current="true"':''}>${t}<span>${n}</span></button>`; }).join("");
+  const resumen = state.ccVista === "resumen" && typeof ccResumenHTML === "function";
+  const c = CC.conn, mal = !c || c.last_sync_ok === false;
+  return `<div class="grid ld">
+    <div class="card s12 ld-card cc">
+      <div class="cc-head">
+        <h2 class="cc-oculto">Centro de clientes</h2>
+        <div class="seg cc-seg" role="group" aria-label="Qué ver">
+          <button class="seg-b ${resumen ? "" : "on"}" data-ccvista="lista" aria-pressed="${!resumen}">Solicitudes</button>
+          <button class="seg-b ${resumen ? "on" : ""}" data-ccvista="resumen" aria-pressed="${resumen}">Resumen</button>
+        </div>
+        <button class="btn sm cc-nuevo" data-leadnuevo aria-label="Nuevo cliente">＋<span> Nuevo cliente</span></button>
+        <details class="ld-more"><summary class="btn ghost sm" aria-label="Más opciones">⋯</summary><div class="ld-menu">
+          ${c ? `<button data-leadsync ${CC.busy ? "disabled" : ""}>↻ Traer solicitudes ahora</button>` : ""}
+          ${resumen ? "" : `<button data-leadselmodo>☑ Seleccionar varias</button>`}
+          <button data-leadtpl>✎ Mensaje de WhatsApp</button>
+          <button data-avisosopen>🔔 Avisos al teléfono</button>
+          <button data-leadcsv>⇪ Importar CSV de Meta</button>
+          <button data-leadconnect>⚙ Conexión con Meta</button>
+          ${c && !mal ? `<small>Meta al día · ${esc(c.last_sync_at ? "hace " + timeAgo(c.last_sync_at) : "sin sincronizar aún")}</small>` : ""}
+        </div></details>
+      </div>
+      ${CC.busy === "sync" ? `<p class="ld-conn"><span class="ld-spin"></span>Trayendo solicitudes de Meta…</p>` : mal ? leadConexionHTML() : ""}
+      ${CC.connectOpen ? leadConectarHTML() : ""}
+      ${CC.tplOpen ? leadPlantillaHTML() : ""}
+      <div class="cc-barra">
+        ${leadPeriodoHTML()}
+      </div>
+      ${resumen ? ccResumenHTML(a) : leadListaVista()}
+    </div>
+  </div>
+  ${CC.nuevo ? vLeadPanel(a, null) : (state.leadOpen && leadById(state.leadOpen) ? vLeadPanel(a, leadById(state.leadOpen)) : "")}
+  <input type="file" id="leadCsv" accept=".csv,.tsv,text/csv,text/plain" hidden>`;
+}
 
-  const hoy0 = new Date(); hoy0.setHours(0,0,0,0);
-  const nHoy = L.filter(l => new Date(l.lead_created_at) >= hoy0).length;
-  const resp = leadRespuestaMedia();
-  const nPers = CC.pers.personas.length, nRepiten = CC.pers.personas.filter(pe => pe.leads.length > 1).length;
-  const resumen = [`${L.length.toLocaleString("es")} solicitud${L.length===1?"":"es"}`,
-    nPers < L.length ? `${nPers.toLocaleString("es")} persona${nPers===1?"":"s"} (${nRepiten} escribieron más de una vez)` : "",
-    nHoy ? `${nHoy} hoy` : "", resp ? `respondes en ${resp} en promedio` : ""].filter(Boolean).join(" · ");
+/* La lista: buscar, en qué está cada una, y lo demás guardado en «Filtros». */
+function leadListaVista(){
+  const L = leadsList(), agr = leadAgrupado(), tab = leadTabActual()[0], enFiltro = leadsSinPestana();
+  const tabs = LEAD_TABS.slice(0, LEAD_TABS_VISTA).map(([k, t, f]) =>
+    `<button class="cc-tab ${tab === k ? "on" : ""}" data-leadtab="${k}" aria-pressed="${tab === k}"><b>${enFiltro.filter(u => f(u.l)).length.toLocaleString("es")}</b><span>${t}</span>${tab === k ? `<i aria-hidden="true">✕</i>` : ""}</button>`).join("");
 
   /* Ciudades sin importar mayúsculas ni tildes, las con más solicitudes primero. */
-  const porCiudad = new Map();
-  L.forEach(l => { const t = leadCiudad(l), k = deburr(t); if(!k) return;
-    const c = porCiudad.get(k) || { t, n: 0 }; c.n++; porCiudad.set(k, c); });
+  const porCiudad = new Map(), porCampana = new Map();
+  L.forEach(l => {
+    const t = leadCiudad(l), k = deburr(t), camp = leadCampana(l);
+    if(k){ const c = porCiudad.get(k) || { t, n: 0 }; c.n++; porCiudad.set(k, c); }
+    if(camp) porCampana.set(camp, (porCampana.get(camp) || 0) + 1);
+  });
   const ciudades = [...porCiudad.entries()].sort((x, y) => y[1].n - x[1].n || x[1].t.localeCompare(y[1].t, "es"));
-  const nAnuncios = L.filter(leadDeAnuncio).length;
-  const opt = (v, t, cur) => `<option value="${esc(v)}" ${v===cur?"selected":""}>${esc(t)}</option>`;
-  const porCampana = new Map();
-  L.forEach(l => { const k = leadCampana(l); if(k){ if(!porCampana.has(k)) porCampana.set(k, []); porCampana.get(k).push(l); } });
-  const campanas = [...porCampana.entries()].sort((x, y) => y[1].length - x[1].length);
-  const sinCampana = L.some(l => !leadCampana(l));
-  const hayFiltro = CC.ciudad || CC.origen || CC.fecha || CC.campana || CC.etiqueta;
+  const campanas = [...porCampana.entries()].sort((x, y) => y[1] - x[1]);
   const etiquetas = leadEtiquetasEnUso();
-  const sinEtiqueta = (agr ? CC.pers.personas.filter(pe => !pe.tags.length).length : L.filter(l => !leadPersona(l).tags.length).length);
-  const fechaBtn = ([k, t]) => `<button class="ld-chip ${CC.fecha===k?'on':''}" data-leadfecha="${k}" ${CC.fecha===k?'aria-pressed="true"':'aria-pressed="false"'}>${esc(t)}</button>`;
-  const filtros = `<div class="ld-filters">
-      <label class="ld-search"><span aria-hidden="true">⌕</span><input id="leadQ" type="search" placeholder="Buscar por nombre, teléfono o ciudad" value="${esc(CC.q)}" autocomplete="off" enterkeyhint="search"></label>
-      <div class="ld-fechas" role="group" aria-label="Periodo">
-        <span class="ld-flabel">Periodo</span>
-        ${LEAD_FECHAS_BOTONES.map(fechaBtn).join("")}
-        ${CC.fecha && !LEAD_FECHAS_BOTONES.some(([k]) => k === CC.fecha) ? `<button class="ld-chip on" data-leadfecha="${esc(CC.fecha)}">${esc((LEAD_FECHAS.find(x => x[0] === CC.fecha) || [])[1] || "")}</button>` : ""}
-        ${CC.fecha === "rango" ? `<span class="ld-rango"><label>Desde <input type="date" data-leadrango="desde" value="${esc(CC.desde)}" max="${esc(CC.hasta || leadYmd(new Date()))}"></label><label>Hasta <input type="date" data-leadrango="hasta" value="${esc(CC.hasta)}" min="${esc(CC.desde || "")}" max="${esc(leadYmd(new Date()))}"></label></span>` : ""}
-      </div>
-      <div class="ld-selects">
-        <label class="ld-fsel"><span>📍 Ciudad</span><select class="ld-sel ${CC.ciudad?'on':''}" data-leadfiltro="ciudad">${opt("", "Todas (" + ciudades.length + ")", CC.ciudad)}${ciudades.map(([k, c]) => opt(k, c.t + " · " + c.n, CC.ciudad)).join("")}</select></label>
-        <label class="ld-fsel"><span>Origen</span><select class="ld-sel ${CC.origen?'on':''}" data-leadfiltro="origen">${opt("", "Todo", CC.origen)}${opt(LEAD_ANUNCIOS, "Solo de anuncios de Meta · " + nAnuncios, CC.origen)}${Object.entries(LEAD_ORIGEN_T).map(([k, t]) => opt(k, t, CC.origen)).join("")}</select></label>
-        ${campanas.length ? `<label class="ld-fsel"><span>Campaña</span><select class="ld-sel ${CC.campana?'on':''}" data-leadfiltro="campana">${opt("", "Todas", CC.campana)}${campanas.map(([k]) => opt(k, k, CC.campana)).join("")}${sinCampana ? opt(LEAD_SIN_CAMPANA, "Sin campaña", CC.campana) : ""}</select></label>` : ""}
-        <label class="ld-fsel"><span>🏷 Etiqueta</span><select class="ld-sel ${CC.etiqueta?'on':''}" data-leadfiltro="etiqueta">${opt("", etiquetas.length ? "Todas (" + etiquetas.length + ")" : "Aún no hay", CC.etiqueta)}${etiquetas.map(([k, c]) => opt(k, c.t + " · " + c.n, CC.etiqueta)).join("")}${etiquetas.length && sinEtiqueta ? opt(LEAD_SIN_ETIQUETA, "Sin etiqueta · " + sinEtiqueta, CC.etiqueta) : ""}</select></label>
-        <label class="ld-fsel"><span>Orden</span><select class="ld-sel" data-leadorden>${LEAD_ORDEN.map(([k, t]) => opt(k, t, state.leadOrden || "recientes")).join("")}</select></label>
-        <button class="ld-chip ${agr?'on':''}" data-leadagrupar aria-pressed="${agr}" title="${agr ? "Ver cada envío por separado" : "Juntar los envíos de la misma persona (mismo teléfono, correo o nombre)"}">👥 Agrupar por persona</button>
-        ${hayFiltro ? `<button class="ld-clear" data-leadlimpiar>Quitar filtros</button>` : ""}
-      </div>
-      ${CC.origen === LEAD_ANUNCIOS ? `<p class="ld-fnota muted">Solo formularios que llegaron desde un anuncio pagado, como los cuenta el Administrador de anuncios de Meta. Para comparar, elige el mismo periodo que tienes allá.</p>` : ""}
+  const opt = (v, t, cur) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(t)}</option>`;
+  const campo = (t, k, ops) => `<label class="cc-campo"><span>${t}</span><select class="ld-sel ${CC[k] ? "on" : ""}" data-leadfiltro="${k}">${ops}</select></label>`;
+  const etapa = LEAD_TABS_ETAPA.includes(tab) ? tab : "";
+
+  /* Lo que está filtrando se ve siempre, aunque el panel esté cerrado; un toque lo quita. */
+  const puestos = [
+    etapa && ["etapa", leadTabActual()[1]],
+    CC.ciudad && ["ciudad", (porCiudad.get(CC.ciudad) || { t: CC.ciudad }).t],
+    CC.origen && ["origen", CC.origen === LEAD_ANUNCIOS ? "Solo anuncios" : LEAD_ORIGEN_T[CC.origen]],
+    CC.campana && ["campana", CC.campana === LEAD_SIN_CAMPANA ? "Sin campaña" : CC.campana],
+    CC.etiqueta && ["etiqueta", CC.etiqueta === LEAD_SIN_ETIQUETA ? "Sin etiqueta" : ((etiquetas.find(x => x[0] === CC.etiqueta) || [0, { t: CC.etiqueta }])[1].t)]
+  ].filter(Boolean);
+
+  const panel = !CC.filtros ? "" : `<div class="cc-filtros" id="ccFiltros">
+      ${campo("Ciudad", "ciudad", opt("", "Todas", CC.ciudad) + ciudades.map(([k, c]) => opt(k, c.t + " · " + c.n, CC.ciudad)).join(""))}
+      <label class="cc-campo"><span>Etapa exacta</span><select class="ld-sel ${etapa ? "on" : ""}" data-leadetapaf>${opt("", "Cualquiera", etapa)}${LEAD_TABS.filter(t => LEAD_TABS_ETAPA.includes(t[0])).map(([k, t]) => opt(k, t, etapa)).join("")}</select></label>
+      ${campanas.length ? campo("Campaña", "campana", opt("", "Todas", CC.campana) + campanas.map(([k, n]) => opt(k, k + " · " + n, CC.campana)).join("") + (L.some(l => !leadCampana(l)) ? opt(LEAD_SIN_CAMPANA, "Sin campaña", CC.campana) : "")) : ""}
+      ${campo("Origen", "origen", opt("", "Todos", CC.origen) + opt(LEAD_ANUNCIOS, "Solo de anuncios de Meta", CC.origen) + Object.entries(LEAD_ORIGEN_T).map(([k, t]) => opt(k, t, CC.origen)).join(""))}
+      ${etiquetas.length ? campo("Etiqueta", "etiqueta", opt("", "Todas", CC.etiqueta) + etiquetas.map(([k, c]) => opt(k, c.t + " · " + c.n, CC.etiqueta)).join("") + opt(LEAD_SIN_ETIQUETA, "Sin etiqueta", CC.etiqueta)) : ""}
+      <label class="cc-campo"><span>Orden</span><select class="ld-sel" data-leadorden>${LEAD_ORDEN.map(([k, t]) => opt(k, t, state.leadOrden || "recientes")).join("")}</select></label>
+      <button class="cc-junta" data-leadagrupar role="switch" aria-checked="${agr}"><span>Juntar los envíos de una misma persona</span><i aria-hidden="true"></i></button>
     </div>`;
-  /* Rendimiento por campaña: cuántas llegaron, cuántas se cotizaron y ganaron.
-     Tocar una la deja como filtro. */
-  const camps = campanas.length ? `<div class="ld-camps" aria-label="Campañas de Meta">${campanas.map(([k, xs]) => {
-      const cot = xs.filter(l => ["cotizado","ganado"].includes(l.status)).length, won = xs.filter(l => l.status === "ganado").length;
-      const meta = leadCampanasMeta(k), propio = meta.some(m => CC.alias.has(m));
-      const orig = meta.join(" + ");
-      if(CC.campEdit === k) return `<form class="ld-camp ld-camp-form" data-leadcampform="${esc(k)}">
-          <input id="ldCampName" value="${esc(k)}" maxlength="80" aria-label="Nombre de la campaña" autocomplete="off" enterkeyhint="done">
-          <small title="${esc(orig)}">En Meta: ${esc(orig)}</small>
-          <span class="ld-camp-btns"><button type="submit" class="btn sm">Guardar</button>${propio ? `<button type="button" class="btn ghost sm" data-leadcamporig="${esc(k)}">Volver al de Meta</button>` : ""}<button type="button" class="btn ghost sm" data-leadcampcancel>Cancelar</button></span>
-        </form>`;
-      return `<div class="ld-camp-w ${CC.campana===k?'on':''}"><button class="ld-camp ${CC.campana===k?'on':''}" data-leadcamp="${esc(k)}" title="${esc(propio ? "En Meta: " + orig : "Filtrar por esta campaña")}"><b>${esc(k)}</b><span>${xs.length} solicitud${xs.length===1?"":"es"}${cot ? " · " + cot + " cotizada" + (cot===1?"":"s") : ""}${won ? " · " + won + " ganada" + (won===1?"":"s") : ""}</span></button><button class="ld-camp-ed" data-leadcampedit="${esc(k)}" title="Ponerle tu nombre a esta campaña" aria-label="Renombrar ${esc(k)}">✎</button></div>`;
-    }).join("")}</div>` : "";
 
   const lista = leadsFiltrados();
   /* Solo quedan seleccionadas las que siguen en esta lista. */
@@ -793,46 +825,24 @@ function vCentro(a){
   const ver = Math.max(CC.ver || 0, LEAD_TRAMO);
   const dibujar = CC.q ? lista : lista.slice(0, ver);
   CC.resto = CC.q ? [] : lista.slice(ver);
-  const filas = dibujar.map(leadFilaHTML).join("");
   const quedan = CC.resto.length;
-  const total = leadCuentaTexto(lista.length);
-
   const vacio = !L.length
     ? `<div class="ld-empty"><b>Todavía no llega ninguna solicitud.</b><span>${CC.conn ? "Cuando alguien llene el formulario de tu anuncio aparecerá aquí, sola." : "Conecta tu página de Facebook o importa el CSV de Meta."}</span></div>`
-    : (!lista.length ? `<div class="ld-empty"><b>Nada con estos filtros.</b><span>Prueba otra etapa o quita los filtros.</span></div>` : "");
+    : `<div class="ld-empty"><b>Nada con estos filtros.</b><span>Prueba otro mes o quita los filtros.</span></div>`;
 
-  return `<div class="grid ld">
-    <div class="card s12 ld-card">
-      <div class="ld-head">
-        <div class="ld-title"><h2>Centro de clientes</h2><p>${esc(resumen)}</p></div>
-        <div class="ld-tools">
-          <button class="btn sm" data-leadnuevo>＋ Nuevo cliente</button>
-          ${CC.conn ? `<button class="btn ghost sm" data-leadsync ${CC.busy?'disabled':''}>${CC.busy==="sync"?"Trayendo…":"↻ Traer ahora"}</button>` : `<button class="btn sm" data-leadconnect>Conectar Meta</button>`}
-          <button class="btn ghost sm" data-leadtpl>✎ Mensaje</button>
-          <details class="ld-more"><summary class="btn ghost sm" aria-label="Más opciones">⋯</summary><div class="ld-menu">
-            <button data-leadcsv>⇪ Importar CSV de Meta</button>
-            <button data-leadconnect>⚙ Conexión con Meta</button>
-            <button data-avisosopen>🔔 Avisos al teléfono</button>
-          </div></details>
-        </div>
+  return `<nav class="cc-tabs" aria-label="En qué están">${tabs}</nav>
+      <div class="cc-buscar">
+        <label class="ld-search"><span aria-hidden="true">⌕</span><input id="leadQ" type="search" placeholder="Buscar cliente" aria-label="Buscar por nombre, teléfono o ciudad" value="${esc(CC.q)}" autocomplete="off" enterkeyhint="search"></label>
+        <button class="cc-fbtn ${CC.filtros ? "on" : ""}" data-ccfiltros aria-expanded="${CC.filtros}" aria-controls="ccFiltros">Filtros${puestos.length ? `<b>${puestos.length}</b>` : ""}</button>
       </div>
-      ${leadConexionHTML()}
-      ${leadResumenRoasHTML()}
-      <nav class="ld-tabs" aria-label="Etapas">${tabs}</nav>
-      ${filtros}
-      ${camps}
-      ${CC.connectOpen ? leadConectarHTML() : ""}
-      ${CC.tplOpen ? leadPlantillaHTML() : ""}
+      ${panel}
+      ${puestos.length ? `<div class="cc-puestos">${puestos.map(([k, t]) => `<button data-leadquitar="${k}" aria-label="Quitar el filtro ${esc(t)}"><span>${esc(t)}</span> ✕</button>`).join("")}</div>` : ""}
+      <p class="cc-cuenta"><span id="ldCount" aria-live="polite">${esc(leadCuentaTexto(lista.length))}</span><span id="ldNone" hidden> · ninguna coincide con la búsqueda</span></p>
       ${lista.length ? `<div class="ld-table" role="table" aria-label="Solicitudes">
         <div class="ld-row ld-th" role="row"><span role="columnheader" class="ld-th-name"><label class="ld-chk" data-leadchk title="Seleccionar todas las que se ven"><input type="checkbox" data-leadselall aria-label="Seleccionar todas las que se ven"></label>Nombre</span><span role="columnheader">Etapa</span><span role="columnheader">Ubicación</span><span role="columnheader">Medidas</span><span role="columnheader">Idea</span><span role="columnheader">Llegó</span><span role="columnheader"></span></div>
-        ${filas}</div>
+        ${dibujar.map(leadFilaHTML).join("")}</div>
         <div class="ld-selbar" id="ldSelBar" hidden></div>
-        ${quedan ? `<div class="ld-mas" id="ldMas"><button class="btn ghost sm" data-leadmas>Ver ${Math.min(quedan, LEAD_TRAMO).toLocaleString("es")} más</button><button class="ld-clear" data-leadtodas>Ver todas</button><span class="muted">Quedan ${quedan.toLocaleString("es")}</span></div>` : ""}
-        <div class="ld-foot"><span id="ldCount">${esc(total)}</span><span id="ldNone" class="muted" hidden>· ninguna coincide con la búsqueda</span></div>` : vacio}
-    </div>
-  </div>
-  ${CC.nuevo ? vLeadPanel(a, null) : (state.leadOpen && leadById(state.leadOpen) ? vLeadPanel(a, leadById(state.leadOpen)) : "")}
-  <input type="file" id="leadCsv" accept=".csv,.tsv,text/csv,text/plain" hidden>`;
+        ${quedan ? `<div class="ld-mas" id="ldMas"><button class="btn ghost sm" data-leadmas>Ver ${Math.min(quedan, LEAD_TRAMO).toLocaleString("es")} más</button><button class="ld-clear" data-leadtodas>Ver todas</button><span class="muted">Quedan ${quedan.toLocaleString("es")}</span></div>` : ""}` : vacio}`;
 }
 
 function leadConexionHTML(){
@@ -918,7 +928,7 @@ function leadTallerHTML(a, l){
       ${!pr ? `<button class="btn ghost sm" data-leadproyecto="${esc(l.id)}" ${CC.busy?"disabled":""}>▣ Crear proyecto</button>` : ""}
       ${!cli ? `<button class="btn ghost sm" data-leadvinculo="${esc(l.id)}" ${CC.busy?"disabled":""}>◉ Guardar en Vínculos</button>` : ""}
     </div>
-    <small class="muted">${pr ? "Cuando el proyecto pase a «Aprobado», la solicitud queda como ganada." : "Cotizar crea el Vínculo y el proyecto en «Cotizando», con los datos del muro."}</small>
+    <small class="muted">${pr ? "Cuando el proyecto pase a «Aprobado», la solicitud queda como concretada." : "Cotizar crea el Vínculo y el proyecto en «Cotizando», con los datos del muro."}</small>
   </div>`;
 }
 
@@ -981,7 +991,7 @@ function vLeadPanel(a, l){
     ${leadEnviosHTML(l)}
     ${leadTallerHTML(a, l)}
     <div class="ld-dsec"><span class="ld-lbl">El muro <button class="ld-mini" data-leadedit="${esc(l.id)}">✎ Editar</button></span>
-      ${dato("Ubicación", l.city)}${dato("Medidas", l.measures)}${dato("Idea del diseño", l.idea)}${dato("Fotos", l.photos_via)}
+      ${dato("Ubicación", leadUbicacion(l))}${dato("Medidas", l.measures)}${dato("Idea del diseño", l.idea)}${dato("Fotos", l.photos_via)}
       ${!(l.city||l.measures||l.idea||l.photos_via) ? `<p class="muted" style="margin:4px 0 0;font-size:13px">No dejó datos del muro.</p>` : ""}
     </div>
     <div class="ld-dsec"><span class="ld-lbl">Mensaje de WhatsApp</span>
@@ -993,7 +1003,7 @@ function vLeadPanel(a, l){
     </div>
     ${extra ? `<div class="ld-dsec"><span class="ld-lbl">Respuestas del formulario</span>${extra}</div>` : ""}
     <div class="ld-dsec"><span class="ld-lbl">Historial</span><ul class="ld-time">
-      ${hito("Llegó", l.lead_created_at)}${hito("La leíste", l.reviewed_at)}${hito("Contactada", l.contacted_at)}${hito("Cotizada", l.quoted_at)}${hito("Ganada", l.won_at)}
+      ${hito("Llegó", l.lead_created_at)}${hito("La leíste", l.reviewed_at)}${hito("Contactada", l.contacted_at)}${hito("Cotizada", l.quoted_at)}${hito("Concretada", l.won_at)}
     </ul>
       <p class="muted" style="font-size:12px;margin:8px 0 0">${esc([LEAD_ORIGEN_T[leadOrigen(l)], l.campaign_name, l.ad_name].filter(Boolean).join(" · "))}</p>
     </div>`);
@@ -1033,7 +1043,7 @@ async function leadCambiarEtapa(id, st){
     if(st === "cotizado" && !leadProyecto(me(), l)){ await leadAProyecto(l); toast("✓ Cotizada · proyecto creado en el Taller"); }
     if(st === "ganado"){
       const pr = leadProyecto(me(), l) || (await leadAProyecto(l), leadProyecto(me(), l));
-      if(pr && flowOf(pr.p.st) === "Cotizando"){ await setProjectStatus(pr.i, "Aprobado"); toast("✓ Ganada · el proyecto pasó a «Aprobado»"); }
+      if(pr && flowOf(pr.p.st) === "Cotizando"){ await setProjectStatus(pr.i, "Aprobado"); toast("✓ Concretada · el proyecto pasó a «Aprobado»"); }
     }
     leadsRefresh(true, pos);
   }
@@ -1468,7 +1478,7 @@ document.addEventListener("click", e => {
   if(t.closest("[data-leadstage]")) return;                 // el selector de etapa no abre la ficha
   if(t.closest("[data-leadchk]")) return;                   // ni la casilla de selección
   if(t.closest("[data-leadselvis]")){ leadFilasVisibles().forEach(id => CC.sel.add(id)); leadSelPintar(); return; }
-  if(t.closest("[data-leadselnone]")){ CC.sel.clear(); leadSelPintar(); return; }
+  if(t.closest("[data-leadselnone]")){ CC.sel.clear(); CC.selModo = false; leadSelPintar(); return; }
   if(t.closest("[data-leadseldescartar]")){ leadEtapaVarias([...CC.sel], "descartado"); return; }
   if(t.closest("[data-leadselstage]") || t.closest("[data-leadseltag]") || t.closest("#ldSelBar")) return;
   /* Una etiqueta en la fila filtra por ella (y no abre la ficha). */
@@ -1483,10 +1493,13 @@ document.addEventListener("click", e => {
   if(t.closest("[data-leadcampcancel]")){ CC.campEdit = null; leadVista(); return; }
   const co = t.closest("[data-leadcamporig]"); if(co){ leadCampRenombrar(co.dataset.leadcamporig, ""); return; }
   if(t.closest("[data-leadreload]")){ CC.leads = undefined; leadVista(); return; }
-  const lf = t.closest("[data-leadfecha]"); if(lf){ leadElegirFecha(lf.dataset.leadfecha); return; }
+  const pm = t.closest("[data-leadmes]"); if(pm){ if(pm.dataset.leadmes) leadElegirFecha("m:" + pm.dataset.leadmes); return; }
+  const vi = t.closest("[data-ccvista]"); if(vi){ state.ccVista = vi.dataset.ccvista; save(); CC.sel.clear(); CC.selModo = false; CC.q = ""; leadVista(); return; }
+  if(t.closest("[data-ccfiltros]")){ CC.filtros = !CC.filtros; leadVista(); return; }
+  const qf = t.closest("[data-leadquitar]"); if(qf){ const k = qf.dataset.leadquitar; if(k === "etapa") state.leadTab = "activas"; else CC[k] = ""; CC.ver = 0; leadVista(); return; }
   if(t.closest("[data-leadmas]")){ CC.ver = Math.max(CC.ver || 0, LEAD_TRAMO) + LEAD_TRAMO; leadsRefresh(true); return; }
   if(t.closest("[data-leadtodas]")){ CC.ver = Infinity; leadsRefresh(true); return; }
-  const lt = t.closest("[data-leadtab]"); if(lt){ state.leadTab = lt.dataset.leadtab; CC.sel.clear(); CC.ver = 0; leadVista(); return; }
+  const lt = t.closest("[data-leadtab]"); if(lt){ state.leadTab = state.leadTab === lt.dataset.leadtab ? "activas" : lt.dataset.leadtab; save(); CC.sel.clear(); CC.ver = 0; leadVista(); return; }
   const lwg = t.closest("[data-leadwago]"); if(lwg){ leadWhatsappRapido(lwg.dataset.leadwago); return; }
   const lw = t.closest("[data-leadwa]"); if(lw){ leadConfirmar(lw.dataset.leadwa); return; }
   const le = t.closest("[data-leadedit]"); if(le){
@@ -1494,10 +1507,10 @@ document.addEventListener("click", e => {
     CC.edit = true; leadsRefresh(true);
     requestAnimationFrame(() => { const i = document.getElementById(leadById(le.dataset.leadedit) && !leadById(le.dataset.leadedit).phone ? "ldf_phone" : "ldf_full_name"); if(i) i.focus(); });
     return; }
-  const lo = t.closest("[data-leadopen]"); if(lo){ CC_open(lo.dataset.leadopen); return; }
+  const lo = t.closest("[data-leadopen]");
+  if(lo && CC.selModo && lo.classList.contains("ld-row")){ const id = lo.dataset.leadopen; CC.sel.has(id) ? CC.sel.delete(id) : CC.sel.add(id); leadSelPintar(); return; }
+  if(lo){ CC_open(lo.dataset.leadopen); return; }
   if(t.closest("[data-leadback]")){ CC_close(); return; }
-  if(t.closest("[data-leadlimpiar]")){ CC.ciudad = CC.origen = CC.fecha = CC.campana = CC.etiqueta = CC.desde = CC.hasta = ""; CC.ver = 0; leadVista(); return; }
-  const lc = t.closest("[data-leadcamp]"); if(lc){ CC.campana = CC.campana === lc.dataset.leadcamp ? "" : lc.dataset.leadcamp; CC.ver = 0; leadVista(); return; }
   if(t.closest("[data-leadnuevo]")){ state.leadOpen = null; CC.edit = false; CC.nuevo = true; CC.anim = true; leadsRefresh(true); CC.anim = false;
     setTimeout(() => { const i = document.getElementById("ldf_full_name"); if(i) i.focus(); }, 60); return; }
   if(t.closest("[data-leadeditcancel]")){ if(CC.nuevo){ CC_close(); return; } CC.edit = false; leadsRefresh(true); return; }
@@ -1520,6 +1533,7 @@ document.addEventListener("click", e => {
   const gq = t.closest("[data-leadgoquote]"); if(gq){ state.leadOpen = null; go("cotizador"); qLoad(gq.dataset.leadgoquote); return; }
   const lg = t.closest("[data-leadgo]"); if(lg){ leadIrA(lg.dataset.leadgo); return; }
   const mm = t.closest(".ld-menu button"); if(mm){ const d = mm.closest("details"); if(d) d.open = false; }
+  if(t.closest("[data-leadselmodo]")){ CC.selModo = true; leadSelPintar(); return; }
   if(t.closest("[data-leadsync]")){ leadSync(); return; }
   if(t.closest("[data-leadconnect]")){ CC.connectOpen = !CC.connectOpen; CC.tplOpen = false; CC.pick = null; leadVista(); return; }
   if(t.closest("[data-leaddoconnect]")){ leadConectar(); return; }
@@ -1548,6 +1562,8 @@ document.addEventListener("change", e => {
   const fr = el.closest("[data-leadrango]"); if(fr){ CC[fr.dataset.leadrango] = fr.value;
     if(CC.desde && CC.hasta && CC.desde > CC.hasta){ if(fr.dataset.leadrango === "desde") CC.hasta = CC.desde; else CC.desde = CC.hasta; }
     CC.ver = 0; leadVista(); return; }
+  if(el.closest("[data-leadperiodo]")){ leadElegirFecha(el.value); return; }
+  if(el.closest("[data-leadetapaf]")){ state.leadTab = el.value || "activas"; save(); CC.ver = 0; leadVista(); return; }
   if(el.closest("[data-leadorden]")){ state.leadOrden = el.value; save(); leadVista(); return; }
   const nt = el.closest("[data-leadnotes]"); if(nt){
     leadPatch(nt.dataset.leadnotes, { notes: nt.value.trim() || null }).then(() => toast("✓ Nota guardada")).catch(err => toast("No se pudo guardar la nota: " + (err.message || err)));
