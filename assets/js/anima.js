@@ -582,6 +582,7 @@ function renderView(silencioso){
     centerActiveTab();
     colocarTrazo(true);
   }
+  marcarFicha();
   if(state.view==="clientes" && state.vinQuery) filterVinculos();
   if(typeof dshEnPanel==="function" && dshEnPanel()) setTimeout(dshMapaMontar,0);
   if(state.view==="finanzas"){ requestAnimationFrame(updateConvOut); if(isCreator && !state.viewAs && state.flowLiq===undefined) requestAnimationFrame(loadFlowLiq); }
@@ -624,7 +625,7 @@ function renderSuave(){
    árbol: tras un redibujo con los mismos datos casi idénticos, el elemento
    en esa posición es el mismo panel. */
 function posicionPantalla(el){
-  const out={ y:window.scrollY||0, x:window.scrollX||0, inner:[] };
+  const out={ y:pantallaY(), inner:[] };
   try{ const all=el.getElementsByTagName("*");
     for(let i=0;i<all.length;i++){ const n=all[i]; if(n.scrollTop||n.scrollLeft) out.inner.push([i, n.className||"", n.scrollTop, n.scrollLeft]); } }catch(e){}
   return out;
@@ -633,7 +634,7 @@ function volverPosicion(el, pos){
   const aplicar=()=>{
     try{ const all=el.getElementsByTagName("*");
       pos.inner.forEach(([i,c,t,l])=>{ const n=all[i]; if(n && (n.className||"")===c){ n.scrollTop=t; n.scrollLeft=l; } }); }catch(e){}
-    if(Math.abs((window.scrollY||0)-pos.y)>1) scrollTopNow(pos.y);
+    if(Math.abs(pantallaY()-pos.y)>1) scrollTopNow(pos.y);
   };
   aplicar(); requestAnimationFrame(aplicar);           // de nuevo cuando ya se midió el alto nuevo
 }
@@ -1532,7 +1533,7 @@ function vProyectoDetalle(a, i){
         <button class="btn ghost sm" data-projback>← Proyectos</button>
         <div class="pd-acts">
           <button class="btn secondary sm" data-edit="proyecto:${i}">✎ Editar</button>
-          <button class="btn ghost sm pd-del" data-del="proyecto:${i}" title="Eliminar esta unidad">✕<span> Eliminar</span></button>
+          <button class="btn ghost sm pd-del" data-del="proyecto:${i}" title="Eliminar esta unidad" aria-label="Eliminar esta unidad">🗑<span> Eliminar</span></button>
         </div>
       </div>
       <div class="pd-head-main">
@@ -4262,7 +4263,7 @@ async function refreshAuth(){
 const RESUME_KEY="anima_resume";
 function guardarPantalla(){
   try{ sessionStorage.setItem(RESUME_KEY, JSON.stringify({ view:state.view, almaTab:state.almaTab, projOpen:state.projOpen, vinOpen:state.vinOpen,
-    leadOpen:state.leadOpen, y:window.scrollY||0, at:Date.now() })); }catch(e){}
+    leadOpen:state.leadOpen, y:pantallaY(), at:Date.now() })); }catch(e){}
 }
 window.addEventListener("pagehide", guardarPantalla);
 function retomarPantalla(){
@@ -4526,11 +4527,11 @@ function setupPullToRefresh(){
   document.body.appendChild(ind); const lbl=ind.querySelector(".lbl");
   const TRIG=130, LENTO=280, QUIETO=300;      // px de dedo, ms de gesto, ms de página quieta
   let x0=0,y0=0,t0=0,pulling=false,listo=false,ultimoScroll=0;
-  window.addEventListener("scroll",()=>{ ultimoScroll=Date.now(); },{passive:true});
-  const arriba=()=>(window.scrollY||0)<=0 && ((document.scrollingElement||document.documentElement).scrollTop||0)<=0;
+  window.addEventListener("scroll",()=>{ ultimoScroll=Date.now(); },{passive:true,capture:true});   // capture: en el móvil se desplaza #view
+  const arriba=()=>pantallaY()<=0;
   const ventanaAbierta=()=>document.querySelector('[id$="Modal"].open, #drawer.open, #side.open, #tour.open, .alma-pop.open, .whisper-pop.open, .auth-modal.open, .ld-drawer, .tw-drawer')!=null;
   const zonaPropia=el=>{
-    for(let n=el; n && n!==document.body && n!==document.documentElement; n=n.parentElement){
+    for(let n=el; n && n.id!=="view" && n!==document.body && n!==document.documentElement; n=n.parentElement){
       if(n.matches && n.matches('input,textarea,select,[contenteditable="true"],[data-noptr],.leaflet-container,canvas,iframe,video')) return true;
       if(n.scrollHeight>n.clientHeight+2){ const oy=getComputedStyle(n).overflowY; if(oy==="auto"||oy==="scroll") return true; }
     }
@@ -4576,7 +4577,7 @@ function swipeTargetView(dir){
 }
 function setupSwipeNav(){
   const view=()=>document.getElementById("view");
-  const overlayOpen=()=>document.querySelector('[id$="Modal"].open, #drawer.open, #side.open, #tour.open, .alma-pop.open, .whisper-pop.open')!=null;
+  const overlayOpen=()=>document.querySelector('[id$="Modal"].open, #drawer.open, #side.open, #tour.open, .alma-pop.open, .whisper-pop.open, .auth-modal.open, .bq-modal.open, .ld-drawer, .dsh-map-card.is-full')!=null;
   const EASE="transform .3s cubic-bezier(.33,0,.2,1)";
   let x0=0,y0=0,dx=0,axis=null,active=false,animating=false;
   const setX=px=>{ const v=view(); if(v) v.style.transform = px ? "translateX("+px+"px)" : ""; };
@@ -4596,7 +4597,7 @@ function setupSwipeNav(){
     gs.width=base.width+"px"; gs.height=base.height+"px";
     gs.margin="0"; gs.overflow="hidden"; gs.zIndex="15"; gs.pointerEvents="none";
     gs.transition="none"; gs.transform="translateX("+startDx+"px)";
-    document.body.appendChild(ghost);
+    document.body.appendChild(ghost); ghost.scrollTop=v.scrollTop;   // el clon nace arriba: se deja donde ibas
     go(target);                                  // el view real pasa a la nueva morada
     const inFrom = dir>0 ? w : -w, outTo = dir>0 ? -w : w;
     v.style.transition="none"; v.style.transform="translateX("+inFrom+"px)";
@@ -4620,7 +4621,10 @@ function setupSwipeNav(){
     return false;
   };
   window.addEventListener("touchstart",e=>{
-    if(animating || window.innerWidth>960 || e.touches.length!==1 || overlayOpen() || ownsSwipe(e.target)){ active=false; return; }
+    /* Dentro de un proyecto o vínculo, y siempre en el borde izquierdo, deslizar
+       es el "atrás" del teléfono: no cambia de sección. */
+    if(animating || window.innerWidth>960 || e.touches.length!==1 || overlayOpen() || ownsSwipe(e.target)
+       || state.projOpen!=null || state.vinOpen!=null || e.touches[0].clientX<24){ active=false; return; }
     x0=e.touches[0].clientX; y0=e.touches[0].clientY; dx=0; axis=null; active=true;
     const v=view(); if(v) v.style.transition="none";
   },{passive:true});
@@ -4778,22 +4782,73 @@ async function sendFeedback(){ const message=document.getElementById("fbMsg").va
 function renderAll(){ try{ setAnimaCurrency(getCfg(me()).currency); }catch(e){} renderNav(); renderWho(); renderTop(); renderView(); renderWhisperBell(); if(typeof hideBootLoader==="function") hideBootLoader(); }
 /* Arriba de la página sin animar: html tiene scroll-behavior:smooth y un
    scrollTo normal hacía viajar la vista nueva desde donde quedó la anterior. */
-function scrollTopNow(y){ try{ window.scrollTo({top:y||0,left:0,behavior:"instant"}); }catch(e){ window.scrollTo(0,y||0); } }
+function scrollTopNow(y){ const z=zonaScroll();
+  try{ z.scrollTo({top:y||0,left:0,behavior:"instant"}); }catch(e){ z.scrollTop=y||0; } }
+/* Qué se desplaza: en el teléfono solo #view (la página está quieta, ver
+   assets/css/movil.css); en el computador, la página. */
+const MOVIL=window.matchMedia("(max-width:960px)");
+function zonaScroll(){ return (MOVIL.matches && document.getElementById("view")) || document.scrollingElement || document.documentElement; }
+function pantallaY(){ return zonaScroll().scrollTop||0; }
+
+/* ---------- La pantalla en su sitio (iOS) ----------
+   Al abrir el teclado, iOS corre la pantalla visible sobre la página y al
+   cerrarlo no siempre la devuelve; menos aún si el campo desaparece porque
+   navegaste mientras escribías. Como en el teléfono la página no se desplaza,
+   sin teclado cualquier corrimiento es un resto: se devuelve a cero, y lo que
+   iOS no suelte se descuenta con --desfase. */
+function campoActivo(){ const f=document.activeElement;
+  return f && (f.isContentEditable || f.tagName==="TEXTAREA" || (f.tagName==="INPUT" && !/^(checkbox|radio|button|submit|range|file|color)$/.test(f.type))) ? f : null; }
+function soltarTeclado(){ const f=campoActivo(); if(f && MOVIL.matches) f.blur(); }
+function ajustarPantalla(){
+  const raiz=document.documentElement, vv=window.visualViewport;
+  const pon=(k,v)=>{ if(raiz.style.getPropertyValue(k)!==v) raiz.style.setProperty(k,v); };
+  if(!MOVIL.matches){ raiz.classList.remove("teclado"); pon("--desfase","0px"); return; }
+  const sinZoom=!!vv && Math.abs(vv.scale-1)<.02, tapado=sinZoom ? window.innerHeight-vv.height : 0;
+  const teclado=tapado>120 && !!campoActivo();
+  raiz.classList.toggle("teclado",teclado); pon("--teclado",(teclado?Math.round(tapado):0)+"px");
+  if(teclado){ pon("--desfase","0px"); return; }        // mientras escribes manda iOS
+  if(tapado>120) return;                                // el teclado aún se está cerrando
+  if(window.scrollY||raiz.scrollTop||document.body.scrollTop){
+    try{ window.scrollTo({top:0,left:0,behavior:"instant"}); }catch(e){ window.scrollTo(0,0); }
+    document.body.scrollTop=0;
+  }
+  pon("--desfase",(sinZoom ? Math.max(0,Math.round(vv.offsetTop)) : 0)+"px");
+}
+/* El cierre del teclado dura ~300 ms y iOS avisa a destiempo: se revisa al
+   momento y otra vez cuando ya terminó. */
+function revisarPantalla(){ ajustarPantalla(); clearTimeout(revisarPantalla._a); clearTimeout(revisarPantalla._b);
+  revisarPantalla._a=setTimeout(ajustarPantalla,120); revisarPantalla._b=setTimeout(ajustarPantalla,500); }
+["focusin","focusout"].forEach(ev=>document.addEventListener(ev,()=>setTimeout(revisarPantalla,0)));
+["pageshow","orientationchange","resize"].forEach(ev=>window.addEventListener(ev,revisarPantalla));
+document.addEventListener("visibilitychange",()=>{ if(!document.hidden) revisarPantalla(); });
+window.addEventListener("scroll",()=>{ if(MOVIL.matches && window.scrollY) revisarPantalla(); },{passive:true});
+if(window.visualViewport) ["resize","scroll"].forEach(ev=>window.visualViewport.addEventListener(ev,revisarPantalla));
+
+/* Dentro de un proyecto o vínculo, el botón de arriba a la izquierda es "atrás". */
+function marcarFicha(){
+  const f=state.projOpen!=null||state.vinOpen!=null, b=document.getElementById("homeLogo");
+  document.documentElement.classList.toggle("con-ficha",f);
+  if(b){ b.title=f?"Atrás":"Inicio"; b.setAttribute("aria-label",b.title); }
+}
 /* Una ficha (proyecto o vínculo) se abre como una pantalla más: el botón atrás
    del teléfono la cierra en vez de sacarte de ANIMA, y al volver a la lista
    quedas donde estabas, no arriba de todo. Las marcas viven fuera de `state`
    a propósito: `state` se guarda en el navegador y una marca de historial
    que sobreviva a una recarga haría que "atrás" saliera de la app. */
-let _detailPushed=false, _listScroll=0;
+let _detailPushed=false, _listScroll=0, _popPropio=0;
+/* La ficha se cierra al momento y el historial se empareja después. Antes se
+   esperaba el aviso del navegador para cerrar: si tardaba o no llegaba, "atrás"
+   parecía bloqueado. El aviso que provocamos nosotros no cierra nada más. */
+function soltarHistorial(){ if(!_detailPushed) return; _detailPushed=false; _popPropio=Date.now(); try{ history.back(); }catch(e){} }
 function openDetail(kind, idx){
-  _listScroll=window.scrollY||0;
+  soltarTeclado(); _listScroll=pantallaY();
   if(kind==="vin") state.vinOpen=idx; else state.projOpen=idx;
   if(!_detailPushed){ try{ history.pushState({animaDetail:kind},""); _detailPushed=true; }catch(e){} }
   renderView(); scrollTopNow(0);
 }
 function closeDetail(fromHistory){
-  if(_detailPushed && !fromHistory){ history.back(); return; }   // el popstate de abajo la cierra
-  _detailPushed=false;
+  soltarTeclado();
+  if(fromHistory) _detailPushed=false; else soltarHistorial();
   const y=_listScroll; state.projOpen=null; state.vinOpen=null;
   renderView(); requestAnimationFrame(()=>scrollTopNow(y));
 }
@@ -4802,10 +4857,11 @@ function closeDetail(fromHistory){
    nueva aparece a media altura. */
 try{ if("scrollRestoration" in history) history.scrollRestoration="manual"; }catch(e){}
 window.addEventListener("popstate", ()=>{
+  const propio=Date.now()-_popPropio<1000; _popPropio=0; if(propio) return;
   if(state.projOpen!=null || state.vinOpen!=null){ closeDetail(true); return; }
   _detailPushed=false;
 });
-function go(view){ if(_detailPushed){ _detailPushed=false; try{ history.back(); }catch(e){} }
+function go(view){ soltarTeclado(); soltarHistorial();
   state.view=view; if(view==="cotizador") state.cotMode="galeria"; state.pfEdit=false; state.projOpen=null; state.vinOpen=null; save(); renderAll(); scrollTopNow(0); closeSide(); closeAlmaMenu(); if(sectionOfView(view)==="santuario") loadSant(me().santuario); if(["equipo","recordatorios","calendario","proyectos_clan","clanpanel"].includes(view)){ syncTeam(me().clan); if(view==="clanpanel") loadInvites(me().clan); } }
 function switchAlma(id){ state.currentId=id; state.view="hoy"; save(); renderAll(); }
 function closeSide(){ document.getElementById("side").classList.remove("open"); }
